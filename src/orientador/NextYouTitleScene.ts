@@ -11,9 +11,10 @@ export class NextYouTitleScene extends Phaser.Scene{
   private ambient=0;
   private cameraShift=0;
   private targetShift=0;
-  private layers?:{planet:Phaser.GameObjects.Image; clouds:Phaser.GameObjects.Image[]; ripples:Phaser.GameObjects.Graphics; students:Phaser.GameObjects.Sprite[]};
+  private layers?:{planet:Phaser.GameObjects.Image; clouds:Phaser.GameObjects.Image[]; ripples:Phaser.GameObjects.Graphics; railing:Phaser.GameObjects.Image; students:Phaser.GameObjects.Sprite[]};
   private readonly motion=matchMedia('(prefers-reduced-motion: reduce)');
   private portrait=false;
+  private terrace?:Phaser.GameObjects.Graphics;
   constructor(private readonly host:HTMLElement){super('nextyou-waterfront');}
   preload(){this.load.image('title-leo',leoUrl);this.load.image('title-iris',irisUrl);}
   create(){
@@ -32,9 +33,14 @@ export class NextYouTitleScene extends Phaser.Scene{
     layer('water',0,282,8);
     const ripples=this.add.graphics().setDepth(9);
 
-    layer('railing',0,0,11);
+    const railing=layer('railing',0,0,11);
     const students=[this.student('title-leo',30),this.student('title-iris',464)];
-    this.layers={planet,clouds,ripples,students};
+    this.terrace=this.add.graphics().setDepth(13);
+    this.terrace.fillStyle(0x244664).fillRect(0,397,W,80);
+    this.terrace.fillStyle(0xa3d6ca).fillRect(0,397,W,2);
+    this.terrace.fillStyle(0x58969e).fillRect(0,399,W,4);
+    this.terrace.fillStyle(0x325f79).fillRect(0,407,W,3);
+    this.layers={planet,clouds,ripples,railing,students};
     this.layout();
     const observer=new ResizeObserver(()=>{this.portrait=this.host.clientWidth<this.host.clientHeight;this.layout();});
     observer.observe(this.host);
@@ -77,19 +83,32 @@ export class NextYouTitleScene extends Phaser.Scene{
 
   private layout(){
     if(!this.layers)return;
-    const {students,planet}=this.layers;
+    this.terrace?.setVisible(this.portrait);
+    const {students,planet,railing}=this.layers;
+    railing.y=this.portrait?21:0;
     if(this.portrait){
       const width=Math.round(560*this.host.clientWidth/Math.max(1,this.host.clientHeight));
       this.scale.resize(width,560);
       this.cameras.main.setSize(width,560).setZoom(.9).centerOn(W/2,115);
       planet.setPosition(151,-170).setScale(.81);
-      students[0].setPosition(320-width/1.8+3,428).setScale(.81);
-      students[1].setOrigin(1,1).setPosition(320+width/1.8-3,428).setScale(.81);
+      const viewWidth=width/.9;
+      const left=W/2-viewWidth/2;
+      // Align by the heads. Iris's ponytail adds width on the outside of her pose.
+      const headOffsets=[.63,.49];
+      const headPositions=[.23,.72];
+      const scale=Math.min(.81,viewWidth*.47/Math.max(...students.map(student=>student.width)));
+      for(const [i,student] of students.entries()){
+        const spriteWidth=student.width*scale;
+        const ideal=left+viewWidth*headPositions[i]-spriteWidth*headOffsets[i];
+        student.setOrigin(0,1).setScale(scale).setPosition(
+          Phaser.Math.Clamp(ideal,left+5,left+viewWidth-spriteWidth-5),401
+        );
+      }
     }else{
       this.scale.resize(W,H);
       this.cameras.main.setSize(W,H).setZoom(1).centerOn(W/2,H/2);
       planet.setPosition(-78,-67).setScale(.99);
-      students[0].setPosition(20,H+2).setScale(1);
+      students[0].setOrigin(0,1).setPosition(20,H+2).setScale(1);
       students[1].setOrigin(1,1).setPosition(625,H+2).setScale(1);
     }
   }
