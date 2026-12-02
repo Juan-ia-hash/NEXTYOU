@@ -1,6 +1,5 @@
 import { button,el,gameAudio } from './components.ts';
 import markUrl from './images/waterfront-mark.svg';
-import iconsUrl from './images/waterfront-icons.svg';
 import { titleLettering } from './titleLettering.ts';
 import './titleScreen.css';
 
@@ -123,9 +122,7 @@ export function titleScreen(actions:Actions){
   start.setAttribute('aria-label','Pulsa Start');
   start.append(titleLettering('Pulsa Start','#f4ffff'));
   start.type='button';
-  const icons=el('img','','waterfront-icons');
-  icons.src=iconsUrl;icons.alt='';icons.width=152;icons.height=28;
-  splash.append(start,icons);
+  splash.append(start);
   center.append(brand,splash,menu);
   const footer=el('footer','','title-footer');
   footer.append(el('small','V4.0'),button('Modo demostración',actions.demo,'title-demo quiet'));

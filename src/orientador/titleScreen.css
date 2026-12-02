@@ -120,7 +120,8 @@
 .title-option.is-selected .title-bitmap-label .next-bitmap+canvas{display:block}
 .title-bitmap-label .title-lettering{height:26px;width:auto;object-fit:contain;object-position:left center}
 .quest-title .title-start .title-icon{animation:title-pointer .85s steps(3,end) infinite alternate;filter:brightness(0) saturate(100%) invert(84%) sepia(97%) saturate(992%) hue-rotate(350deg) drop-shadow(2px 2px #11152d)}
-.quest-title .title-start:focus-visible{outline-color:#ffe393;outline-style:dashed;outline-offset:0}
+.quest-title .title-start:focus-visible{outline:none}
+.quest-title .title-start:focus-visible .title-lettering{filter:drop-shadow(2px 2px #101f62) brightness(1.22)}
 .quest-title[data-stage="menu"] .title-menu .title-option{border:7px solid transparent;border-image:var(--rpg-frame) 8 stretch;transition:transform .13s ease}
 .quest-title[data-stage="menu"] .title-menu .title-option.is-selected{border-image:var(--rpg-frame) 8 stretch}
 
@@ -165,28 +166,30 @@
 .waterfront-tagline::before,.waterfront-tagline::after{display:none}
 .waterfront-tagline .title-lettering{height:auto;width:min(66vw,472px);filter:drop-shadow(1px 2px #12256d)}
 .quest-title .title-splash .title-start{
-  top:40.5%;width:min(33vw,485px);justify-content:center;
-  border-bottom:2px solid #d4fbff;padding:0 0 3px;min-height:44px;
+  top:48%;width:min(33vw,485px);justify-content:center;
+  padding:0;min-height:44px;
   transform:none;
 }
 .quest-title .title-splash .title-start .title-lettering{
   height:auto;width:min(100%,186px);filter:drop-shadow(2px 2px #101f62)
 }
-.quest-title .title-start:focus:not(:focus-visible){outline:0}
-.waterfront-icons{
-  position:absolute;top:48%;width:min(19vw,300px);height:auto;
-  filter:drop-shadow(1px 1px #2354be);
+.quest-title[data-stage="start"]:not([data-cinematic]) .title-splash{
+  animation:title-prompt 2.4s ease-in-out infinite;
 }
+@keyframes title-prompt{
+  0%,100%{opacity:1}
+  50%{opacity:.65}
+}
+.quest-title[data-cinematic]:not([data-cinematic="TITLE_READY"]) .title-splash{opacity:0}
+.quest-title .title-start:focus:not(:focus-visible){outline:0}
 @media(orientation:portrait){
   .waterfront-tagline .title-lettering{width:min(86vw,472px)}
   .quest-title:is([data-stage="start"],[data-stage="opening"]) .title-center{padding-top:max(13dvh,env(safe-area-inset-top))}
   .quest-title:is([data-stage="start"],[data-stage="opening"]) .title-mark{width:94vw}
-  .quest-title .title-splash .title-start{top:41%;width:70vw}
-  .waterfront-icons{top:49%;width:48vw}
+  .quest-title .title-splash .title-start{top:49%;width:70vw}
 }
 @media(orientation:landscape) and (max-height:520px){
-  .quest-title .title-splash .title-start{top:39%;min-height:44px}
-  .waterfront-icons{top:51%;width:16vw}
+  .quest-title .title-splash .title-start{top:47%;min-height:44px}
 }
 
 .quest-title[data-cinematic]{background:#000}

@@ -36,7 +36,7 @@ try{
     levels:Object.fromEntries(Object.entries(preferences.levels).map(([name,level])=>[name,clamp(value?.levels?.[name as Channel]??level)])) as Preferences['levels']
   };
 }catch{/* Browser storage is optional. */}
-type Voice={track:Track;bus:GainNode;step:number;next:number;retireAt?:number};
+type Voice={track:Track;bus:GainNode;step:number;next:number;retireAt?:number;recording?:{audio:HTMLAudioElement;source:MediaElementAudioSourceNode}};
 export class AudioManager{
   private ctx?:AudioContext;
   private buses?:Record<Channel,GainNode>;
@@ -67,8 +67,12 @@ export class AudioManager{
         this.buses={master,music,effects};
         this.apply(false);
       }
-      if(this.ctx.state==='suspended')void this.ctx.resume().then(()=>{if(effect)this.play(effect);}).catch(()=>{});
-      else if(effect)this.play(effect);
+      const start=()=>{
+        if(this.cueTimer===undefined)this.switchTrack(this.current);
+        if(effect)this.play(effect);
+      };
+      if(this.ctx.state==='suspended')void this.ctx.resume().then(start).catch(()=>{});
+      else start();
       if(!this.enabled){
         this.enabled=true;
         window.setInterval(()=>this.schedule(),65);
@@ -100,10 +104,27 @@ export class AudioManager{
       voice.bus.gain.cancelScheduledValues(now);voice.bus.gain.setValueAtTime(voice.bus.gain.value,now);
       voice.bus.gain.linearRampToValueAtTime(0,voice.retireAt);
     }
-    if(this.voices.length>=2)this.voices.shift()?.bus.disconnect();
+    if(this.voices.length>=2)this.release(this.voices.shift()!);
     const bus=ctx.createGain();
     bus.gain.setValueAtTime(0,now);bus.gain.linearRampToValueAtTime(1,now+.52);bus.connect(buses.music);
-    this.voices.push({track,bus,step:0,next:now+.02});
+    const voice:Voice={track,bus,step:0,next:now+.02};
+    this.voices.push(voice);
+    if(track==='nextyouTitle'&&typeof Audio!=='undefined'&&typeof ctx.createMediaElementSource==='function'){
+      const audio=new Audio(import.meta.env.BASE_URL+'audio/nextyou-title.mp3');
+      audio.loop=true;
+      const source=ctx.createMediaElementSource(audio);
+      source.connect(bus);
+      voice.recording={audio,source};
+      void audio.play().catch(()=>{
+        source.disconnect();
+        voice.recording=undefined;
+      });
+    }
+  }
+  private release(voice:Voice){
+    voice.recording?.audio.pause();
+    voice.recording?.source.disconnect();
+    voice.bus.disconnect();
   }
   private schedule(){
     const ctx=this.ctx;
@@ -112,9 +133,10 @@ export class AudioManager{
     const now=ctx.currentTime;
     this.voices=this.voices.filter(v=>{
       if(v.retireAt===undefined||v.retireAt>now)return true;
-      v.bus.disconnect();return false;
+      this.release(v);return false;
     });
     for(const voice of this.voices){
+      if(voice.recording)continue;
       const [ms,melody,bass]=scores[voice.track];
       const beat=ms/1000;
       if(voice.next<now)voice.next=now+.015;
