@@ -1,0 +1,15 @@
+{
+  "functions": {
+    "api/nova.js": {
+      "includeFiles": "src/orientador/data/*.csv",
+      "maxDuration": 30
+    },
+    "api/rumbo.js": {
+      "includeFiles": "src/orientador/data/*.csv",
+      "maxDuration": 30
+    }
+  },
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist"
+}
