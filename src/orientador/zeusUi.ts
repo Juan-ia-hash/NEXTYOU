@@ -29,44 +29,14 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
   const fields=el('div');
   fields.append(label('Tema del perfil',category),label('Guardar este aporte como dato confirmado (hasta 100 caracteres)',confirmFact),profileDetails);
   const lifecycle=new AbortController();
-  const access=el('form');
-  const logout=button('Cerrar acceso a ZEUS',()=>void closeAccess());
-  logout.hidden=true;
   function store(){
     if(!betaStorage){save();return;}
     try{sessionStorage.setItem(betaStorage,JSON.stringify(memory));}catch{/* La beta puede continuar en memoria. */}
   }
-  async function closeAccess(){
-    if(active)return;
-    try{
-      const response=await fetch('/api/nova-zeus',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action:'logout'}),signal:lifecycle.signal});
-      if(!response.ok)throw Error('No se pudo cerrar el acceso.');
-      if(betaStorage)sessionStorage.removeItem(betaStorage);
-      ready=false;memory={profile:[]};betaStorage=undefined;
-      history.replaceChildren();results.replaceChildren();reply.replaceChildren();message.value='';
-      await check();
-    }catch(error){if(!lifecycle.signal.aborted)status.textContent=(error as Error).message;}
-  }
-  const invite=el('input');invite.type='password';invite.autocomplete='off';invite.maxLength=48;
-  const accessSubmit=el('button','Acceder a la beta','primary');accessSubmit.type='submit';
-  access.append(label('Invitación privada de ZEUS',invite),accessSubmit);access.hidden=true;
-  access.addEventListener('submit',async event=>{
-    event.preventDefault();accessSubmit.disabled=true;
-    try{
-      const response=await fetch('/api/nova-zeus',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action:'login',invitation:invite.value.trim()}),signal:lifecycle.signal});
-      const data=await response.json();
-      if(!response.ok)throw Error(data.error);
-      invite.value='';await check();
-    }catch(error){if(!lifecycle.signal.aborted)status.textContent=(error as Error).message;}
-    finally{accessSubmit.disabled=false;}
-  });
   let active:AbortController|undefined,ready=false,catalogReady=false;
   const confirmed=()=>memory.profile.filter(row=>row.state!=='skipped').map(({category,value})=>({category,value}));
   function update(){
     const interview=mode.value==='nextyou_interview';
-    logout.disabled=!!active;
     fields.hidden=!interview||!accessChecked;skip.hidden=!interview;recommend.hidden=!interview;results.hidden=!interview||!accessChecked;
     history.hidden=!accessChecked;reply.hidden=!accessChecked;
     for(const control of [mode,category,message,confirmFact,reset])control.disabled=!!active;
@@ -85,7 +55,6 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
     try{
       const response=await fetch('/api/nova-zeus',{signal:lifecycle.signal,headers:{Accept:'application/json'}});
       const state=await response.json();
-      access.hidden=state.inviteRequired!==true;
       if(!response.ok)throw Error(state.error);
       if(typeof state.betaSession==='string'&&/^[a-f0-9]{32}$/.test(state.betaSession)){
         const key='nextyou-zeus-beta:'+state.betaSession;
@@ -97,13 +66,13 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
           betaStorage=key;
         }
       }
-      accessChecked=true;logout.hidden=!betaStorage;
+      accessChecked=true;
       ready=state.ready;catalogReady=state.catalogReady;
       connection.textContent=!ready?'Modelo ZEUS no disponible.':state.busy?'ZEUS está ocupado.':
         catalogReady?'ZEUS conectado. Catálogo disponible.':'ZEUS conectado. Catálogo de recomendaciones pendiente.';
     }catch(error){
       if(lifecycle.signal.aborted)return;
-      accessChecked=false;logout.hidden=true;ready=false;catalogReady=false;connection.textContent=error instanceof SyntaxError?'El puente local de ZEUS no está disponible.':(error as Error).message;
+      accessChecked=false;ready=false;catalogReady=false;connection.textContent=error instanceof SyntaxError?'El puente local de ZEUS no está disponible.':(error as Error).message;
     }
     update();
   }
@@ -135,7 +104,7 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
     reply.textContent='';update();
     try{
       const response=await fetch('/api/nova-zeus',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
-      if(!response.ok){const error=await response.json();if(error.inviteRequired)void check();throw Error(error.error);}
+      if(!response.ok){const error=await response.json();if(response.status===401)void check();throw Error(error.error);}
       if(recommendAction){
         const {options}=await response.json() as {options:OptionRow[]};
         results.append(el('h2','Profesiones para explorar'));
@@ -200,7 +169,7 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
     }
   }
   mode.addEventListener('change',()=>{history.replaceChildren();reply.textContent='';message.value='';confirmFact.checked=false;update();});
-  panel.append(portrait('nova','smile'),connection,access,logout,label('Modo de Nova',mode),
+  panel.append(portrait('nova','smile'),connection,label('Modo de Nova',mode),
     el('p','Cuéntame qué te gusta hacer o qué te gustaría probar. Puedes omitir temas y corregir tus respuestas.'),history,reply,status,
     label('Mensaje para Nova',message),fields,group(send,skip,recommend,stop,reset,button('Comprobar conexión',()=>void check())),results);
   page.append(panel);update();void check();

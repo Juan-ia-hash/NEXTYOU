@@ -1,12 +1,15 @@
-import {randomBytes,createHash} from 'node:crypto';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {randomBytes} from 'node:crypto';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {parseEnv} from 'node:util';
 const directory=new URL('../.zeus-beta/',import.meta.url);
-const file=new URL('provision.json',directory);
-const secret=bytes=>randomBytes(bytes).toString('hex');
-const invitations=Object.fromEntries(Array.from({length:10},(_,i)=>['beta'+String(i+1).padStart(2,'0'),secret(24)]));
-const hashes=Object.fromEntries(Object.entries(invitations).map(([id,invite])=>[id,createHash('sha256').update(invite).digest('hex')]));
-const bundle={ZEUS_GATEWAY_TOKEN:secret(32),ZEUS_BETA_COOKIE_KEY:secret(32),ZEUS_BETA_INVITE_HASHES:hashes,invitations};
+const file=new URL('access.json',directory);
+const local=new URL('../.env.local',import.meta.url);
+const secret=()=>randomBytes(32).toString('hex');
+const env=parseEnv(await readFile(local,'utf8').catch(error=>{if(error.code==='ENOENT')return '';throw error;}));
+const gateway=env.ZEUS_GATEWAY_TOKEN||secret();
+if(!/^[a-f0-9]{64}$/.test(gateway))throw Error('La credencial local de la puerta tiene un formato inválido.');
 await mkdir(directory,{recursive:true});
-try{await writeFile(file,JSON.stringify(bundle,null,2)+'\n',{flag:'wx',mode:0o600});}
-catch(error){if(error.code==='EEXIST'){console.error('Existe un paquete local. Se conservó el archivo existente.');process.exit(2);}throw error;}
-console.log('Se guardaron 10 invitaciones y las variables privadas en .zeus-beta/provision.json.');
+try{
+ await writeFile(file,JSON.stringify({ZEUS_GATEWAY_TOKEN:gateway,ZEUS_BETA_COOKIE_KEY:secret()},null,2)+'\n',{flag:'wx',mode:0o600});
+}catch(error){if(error.code==='EEXIST'){console.error('Se conservó la configuración privada existente.');process.exit(2);}throw error;}
+console.log('Material privado preparado en .zeus-beta/access.json.');

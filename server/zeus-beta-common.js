@@ -5,7 +5,7 @@ export function sameSecret(a,b){
     timingSafeEqual(Buffer.from(a),Buffer.from(b));
 }
 export const strong=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
-export const betaId=value=>typeof value==='string'&&/^beta(?:0[1-9]|10)$/.test(value);
+export const betaIdentity=value=>typeof value==='string'&&/^[a-f0-9]{32}$/.test(value);
 
 export function json(res,status,value,extra={}){
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra});

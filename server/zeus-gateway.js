@@ -2,7 +2,7 @@ import {createServer} from 'node:http';
 import {Readable} from 'node:stream';
 import {pathToFileURL} from 'node:url';
 import {handleZeus} from './zeus-provider.js';
-import {betaId,json,readBody,sameSecret,strong} from './zeus-beta-common.js';
+import {betaIdentity,json,readBody,sameSecret,strong} from './zeus-beta-common.js';
 
 export function createGateway(env=process.env,fetchZeus=fetch,now=Date.now){
   if(!strong(env.ZEUS_GATEWAY_TOKEN)||!env.ZEUS_API_KEY||sameSecret(env.ZEUS_GATEWAY_TOKEN,env.ZEUS_API_KEY))
@@ -21,9 +21,13 @@ export function createGateway(env=process.env,fetchZeus=fetch,now=Date.now){
     if(!['GET','POST'].includes(req.method))return reject(res,405,'Método no permitido.');
     if(req.headers.origin||req.headers.cookie)return reject(res,403,'Solo se acepta conexión entre servidores.');
     if(!sameSecret(req.headers.authorization,'Bearer '+env.ZEUS_GATEWAY_TOKEN))return reject(res,401,'Acceso no autorizado.');
-    const owner=req.headers['x-nextyou-beta-user'];
-    if(!betaId(owner))return reject(res,403,'Cupo no autorizado.');
-    if(!allowed(owner+':'+req.method,req.method==='GET'?20:8)||!allowed('global:'+req.method,req.method==='GET'?100:30))
+    const owner=req.headers['x-nextyou-beta-user'], network=req.headers['x-nextyou-beta-network'];
+    if(!betaIdentity(owner)||!betaIdentity(network))return reject(res,403,'Sesión o red no autorizada.');
+    const minute=window(),post=req.method==='POST';
+    for(const [key,value] of counters){if(value.minute!==minute)counters.delete(key);}
+    if(!allowed('global:'+req.method,post?30:100)||
+       !allowed('network:'+network+':'+req.method,post?16:35)||
+       !allowed('owner:'+owner+':'+req.method,post?8:20))
       return reject(res,429,'Límite de solicitudes de ZEUS.');
     if(req.method==='GET')return handleZeus(req,res,env,fetchZeus,owner);
     if(reading>=4)return reject(res,429,'ZEUS está ocupado.');
@@ -38,9 +42,12 @@ export function createGateway(env=process.env,fetchZeus=fetch,now=Date.now){
     const scoped=(!generating||['general','nextyou_interview'].includes(body.mode))&&
       typeof body.session==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(body.session);
     if((!generating||['general','nextyou_interview'].includes(body.mode))&&!scoped)return reject(res,400,'Sesión inválida.');
+    for(const [key,sessions] of leases){
+      for(const [id,expires] of sessions){if(expires<=now())sessions.delete(id);}
+      if(!sessions.size&&inFlight?.owner!==key)leases.delete(key);
+    }
     const owned=leases.get(owner)??new Map();
     leases.set(owner,owned);
-    for(const [id,expires] of owned){if(expires<=now())owned.delete(id);}
     if(scoped&&generating&&!owned.has(body.session)&&owned.size>=3)
       return reject(res,429,'Este cupo alcanzó el máximo de tres sesiones activas.');
     const turn=generating?{owner,session:body.session,deleted:false}:null;

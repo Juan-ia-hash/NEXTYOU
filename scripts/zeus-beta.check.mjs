@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import {randomBytes,randomUUID} from 'node:crypto';
 import {createServer} from 'node:http';
 import {setTimeout as wait} from 'node:timers/promises';
 import {createGateway} from '../server/zeus-gateway.js';
@@ -7,12 +7,11 @@ import {createBetaHandler} from '../api/nova-zeus.js';
 import {readZeusStream} from '../src/orientador/zeusStream.ts';
 
 const secret=n=>randomBytes(n).toString('hex');
-const codes=[secret(24),secret(24)];
+
 const env={
  ZEUS_GATEWAY_TOKEN:secret(32),ZEUS_API_KEY:process.env.ZEUS_BETA_TEST_REAL==='1'?process.env.ZEUS_API_KEY:secret(32),
- ZEUS_BETA_COOKIE_KEY:secret(32),NEXTYOU_ZEUS_BETA:'enabled',NEXTYOU_BETA_ORIGIN:'https://nextyou-beta.example',
- ZEUS_GATEWAY_ORIGIN:'https://zeus-beta.ngrok-free.dev',
- ZEUS_BETA_INVITE_HASHES:JSON.stringify(Object.fromEntries(codes.map((code,i)=>['beta0'+(i+1),createHash('sha256').update(code).digest('hex')])))
+ ZEUS_BETA_COOKIE_KEY:secret(32),NEXTYOU_ZEUS_BETA:'enabled',
+ ZEUS_GATEWAY_ORIGIN:'https://zeus-beta.ngrok-free.dev',VERCEL_ENV:'preview',VERCEL_URL:'nextyou-beta.vercel.app'
 };
 const live=process.env.ZEUS_BETA_TEST_REAL==='1';
 let now=Date.now(),hold=false,release,block;
@@ -54,7 +53,7 @@ const handler=createBetaHandler(env,(url,options)=>{
  return fetch(gatewayUrl+url.pathname,options);
 },()=>now);
 const proxy=createServer((req,res)=>{
- req.headers.host=req.headers['x-test-host']??'nextyou-beta.example';
+ req.headers.host=req.headers['x-test-host']??'nextyou-beta.vercel.app';
  delete req.headers['x-test-host'];
  return handler(req,res);
 });
@@ -63,11 +62,11 @@ const raw=async(base,path,method='GET',body,headers={},signal)=>fetch(base+path,
  method,headers:{...(body?{'Content-Type':'application/json'}:{}),...headers},
  body:body?JSON.stringify(body):undefined,signal,redirect:'manual'
 });
-const publicHeaders={Origin:env.NEXTYOU_BETA_ORIGIN};
-const serviceHeaders={Authorization:'Bearer '+env.ZEUS_GATEWAY_TOKEN,'X-NextYou-Beta-User':'beta01'};
+const publicHeaders={Origin:'https://'+env.VERCEL_URL,'X-Vercel-Forwarded-For':'192.0.2.20'};
+const serviceHeaders={Authorization:'Bearer '+env.ZEUS_GATEWAY_TOKEN,'X-NextYou-Beta-User':secret(16),'X-NextYou-Beta-Network':secret(16)};
 const call=(body,cookie,headers={},signal)=>raw(proxyUrl,'/api/nova-zeus',body?'POST':'GET',body,{...publicHeaders,...(cookie?{Cookie:cookie}:{}),...headers},signal);
-async function login(i){
- const result=await call({action:'login',invitation:codes[i]});
+async function openSession(){
+ const result=await call();
  assert.equal(result.status,200);
  const set=result.headers.get('set-cookie');
  for(const flag of ['HttpOnly','Secure','SameSite=Strict'])assert.ok(set.includes(flag));
@@ -88,12 +87,16 @@ try{
  assert.equal((await raw(gatewayUrl,'/beta/nova')).status,401);
  assert.equal((await raw(gatewayUrl,'/beta/nova','GET',undefined,{...serviceHeaders,'X-NextYou-Beta-User':'beta11'})).status,403);
  assert.equal((await raw(gatewayUrl,'/beta/nova','GET',undefined,{...serviceHeaders,Origin:'https://another.example'})).status,403);
- assert.equal((await call()).status,401);
+ assert.equal((await call({mode:'general'})).status,401);
  assert.equal((await call(undefined,undefined,{'X-Test-Host':'other.example'})).status,403);
- assert.equal((await call({action:'login',invitation:codes[0]},undefined,{Origin:'https://another.example'})).status,403);
- assert.equal((await call({action:'login',invitation:secret(24)})).status,401);
- const a=await login(0),b=await login(1);
- assert.equal((await call(undefined,a.slice(0,-1)+(a.endsWith('a')?'b':'a'))).status,401);
+ assert.equal((await call(undefined,undefined,{Origin:'https://another.example'})).status,403);
+ assert.equal((await call(undefined,undefined,{'X-Vercel-Forwarded-For':'invalid'})).status,403);
+ assert.equal((await call({action:'login'})).status,400);
+ env.NEXTYOU_ZEUS_BETA='disabled';assert.equal((await call()).status,503);
+ env.NEXTYOU_ZEUS_BETA='enabled';env.VERCEL_ENV='production';assert.equal((await call()).status,503);
+ env.VERCEL_ENV='preview';
+ const a=await openSession(),b=await openSession();
+ assert.equal((await call({mode:'general'},a.slice(0,-1)+(a.endsWith('a')?'b':'a'))).status,401);
  const statusA=await call(undefined,a),statusB=await call(undefined,b);
  assert.equal(statusA.status,200);
  assert.notEqual((await statusA.json()).betaSession,(await statusB.json()).betaSession);
@@ -130,11 +133,16 @@ try{
   assert.equal((await call({...turn,session:randomUUID()},a)).status,429);
   for(let i=0;i<8;i++)await call({mode:'forbidden'},a);
   assert.equal((await call({mode:'forbidden'},a)).status,429);
+  now+=60000;
+  for(let i=0;i<35;i++)assert.equal((await call()).status,200);
+  assert.equal((await call()).status,429);
+  assert.equal((await call(undefined,undefined,{'X-Vercel-Forwarded-For':'192.0.2.21'})).status,200);
  }
  now+=9*60*60*1000;
- assert.equal((await call(undefined,a)).status,401);
+ assert.equal((await call({mode:'general'},a)).status,401);
+ assert.notEqual(await openSession(),a);
  console.log(live?'ZEUS real: autenticación, SSE y borrado aislado desde ambas capas locales.':
-  'Transporte de prueba: rutas privadas, origen, invitaciones, sesión, SSE, concurrencia, cuota y caducidad comprobados.');
+  'Transporte de prueba: rutas privadas, origen, sesión automática, red, SSE, concurrencia, cuota y caducidad comprobados.');
 }finally{
  if(hold){hold=false;release();}
  proxy.closeAllConnections();gateway.closeAllConnections();
