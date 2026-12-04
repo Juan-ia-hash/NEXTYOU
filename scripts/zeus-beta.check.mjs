@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {createServer} from 'node:http';
+import {mkdtemp,unlink,rmdir} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {dailyBudget} from '../server/zeus-daily-budget.js';
 import {setTimeout as wait} from 'node:timers/promises';
 import {createGateway} from '../server/zeus-gateway.js';
 import {createBetaHandler} from '../api/nova-zeus.js';
@@ -11,7 +15,7 @@ const secret=n=>randomBytes(n).toString('hex');
 const env={
  ZEUS_GATEWAY_TOKEN:secret(32),ZEUS_API_KEY:process.env.ZEUS_BETA_TEST_REAL==='1'?process.env.ZEUS_API_KEY:secret(32),
  ZEUS_BETA_COOKIE_KEY:secret(32),NEXTYOU_ZEUS_BETA:'enabled',
- ZEUS_GATEWAY_ORIGIN:'https://zeus-beta.ngrok-free.dev',VERCEL_ENV:'preview',VERCEL_URL:'nextyou-beta.vercel.app'
+ ZEUS_GATEWAY_ORIGIN:'https://zeus-beta.ngrok-free.dev',VERCEL_ENV:'production',NEXTYOU_PRODUCTION_ORIGIN:'https://nextyou-production.vercel.app',ZEUS_DAILY_GENERATION_LIMIT:'12'
 };
 const live=process.env.ZEUS_BETA_TEST_REAL==='1';
 let now=Date.now(),hold=false,release,block;
@@ -53,7 +57,7 @@ const handler=createBetaHandler(env,(url,options)=>{
  return fetch(gatewayUrl+url.pathname,options);
 },()=>now);
 const proxy=createServer((req,res)=>{
- req.headers.host=req.headers['x-test-host']??'nextyou-beta.vercel.app';
+ req.headers.host=req.headers['x-test-host']??'nextyou-production.vercel.app';
  delete req.headers['x-test-host'];
  return handler(req,res);
 });
@@ -62,7 +66,7 @@ const raw=async(base,path,method='GET',body,headers={},signal)=>fetch(base+path,
  method,headers:{...(body?{'Content-Type':'application/json'}:{}),...headers},
  body:body?JSON.stringify(body):undefined,signal,redirect:'manual'
 });
-const publicHeaders={Origin:'https://'+env.VERCEL_URL,'X-Vercel-Forwarded-For':'192.0.2.20'};
+const publicHeaders={Origin:env.NEXTYOU_PRODUCTION_ORIGIN,'X-Vercel-Forwarded-For':'192.0.2.20'};
 const serviceHeaders={Authorization:'Bearer '+env.ZEUS_GATEWAY_TOKEN,'X-NextYou-Beta-User':secret(16),'X-NextYou-Beta-Network':secret(16)};
 const call=(body,cookie,headers={},signal)=>raw(proxyUrl,'/api/nova-zeus',body?'POST':'GET',body,{...publicHeaders,...(cookie?{Cookie:cookie}:{}),...headers},signal);
 async function openSession(){
@@ -93,8 +97,8 @@ try{
  assert.equal((await call(undefined,undefined,{'X-Vercel-Forwarded-For':'invalid'})).status,403);
  assert.equal((await call({action:'login'})).status,400);
  env.NEXTYOU_ZEUS_BETA='disabled';assert.equal((await call()).status,503);
- env.NEXTYOU_ZEUS_BETA='enabled';env.VERCEL_ENV='production';assert.equal((await call()).status,503);
- env.VERCEL_ENV='preview';
+ env.NEXTYOU_ZEUS_BETA='enabled';env.VERCEL_ENV='preview';assert.equal((await call()).status,503);
+ env.VERCEL_ENV='production';
  const a=await openSession(),b=await openSession();
  assert.equal((await call({mode:'general'},a.slice(0,-1)+(a.endsWith('a')?'b':'a'))).status,401);
  const statusA=await call(undefined,a),statusB=await call(undefined,b);
@@ -137,12 +141,35 @@ try{
   for(let i=0;i<35;i++)assert.equal((await call()).status,200);
   assert.equal((await call()).status,429);
   assert.equal((await call(undefined,undefined,{'X-Vercel-Forwarded-For':'192.0.2.21'})).status,200);
+  now=Math.floor(now/86400000)*86400000+86400000;
+  const daily=await openSession();
+  const dailyTurn={...turn,session:randomUUID()};
+  for(let i=0;i<12;i++){
+   if(i===6)now+=60000;
+   await text(await call(dailyTurn,daily));
+  }
+  now+=60000;
+  const exhausted=await call(dailyTurn,daily);
+  assert.equal(exhausted.status,429);
+  assert.match((await exhausted.json()).error,/límite diario/);
+  assert.ok(Number(exhausted.headers.get('retry-after'))>5);
+  assert.equal((await call({action:'delete',session:dailyTurn.session},daily)).status,200);
+  assert.equal((await call(undefined,daily)).status,200);
+  now+=86400000;
+  await text(await call(dailyTurn,await openSession()));
+  const directory=await mkdtemp(join(tmpdir(),'zeus-budget-'));
+  const file=join(directory,'usage.json');
+  try{
+   assert.equal(dailyBudget('1',()=>now,file).reserve(),0);
+   assert.ok(dailyBudget('1',()=>now,file).reserve()>0);
+   assert.equal(dailyBudget('1',()=>now+86400000,file).reserve(),0);
+  }finally{await unlink(file);await rmdir(directory);}
  }
  now+=9*60*60*1000;
  assert.equal((await call({mode:'general'},a)).status,401);
  assert.notEqual(await openSession(),a);
  console.log(live?'ZEUS real: autenticación, SSE y borrado aislado desde ambas capas locales.':
-  'Transporte de prueba: rutas privadas, origen, sesión automática, red, SSE, concurrencia, cuota y caducidad comprobados.');
+  'Transporte de prueba: rutas privadas, origen, sesión automática, red, SSE, concurrencia, cuotas por red y día, persistencia y caducidad comprobados.');
 }finally{
  if(hold){hold=false;release();}
  proxy.closeAllConnections();gateway.closeAllConnections();

@@ -1,36 +1,30 @@
-# Beta privada de ZEUS con Vercel y ngrok
+# ZEUS en NextYou Production con Vercel y ngrok
 
-La beta usa un **Preview protegido con Vercel Authentication**. Las personas autorizadas acceden con su cuenta de Vercel y abren Nova dentro de NextYou. El navegador recibe automáticamente una cookie de sesión para ZEUS. La función solo opera en Preview y exige el host único del despliegue indicado por Vercel. La configuración predeterminada mantiene ZEUS remoto deshabilitado.
+NextYou se prepara para su **dominio público de Production**. Los visitantes no necesitan una cuenta de Vercel ni un código en el juego. El asistente remoto está apagado por defecto. Cuando se autorice y habilite, cualquier visitante del dominio configurado podrá usar ZEUS dentro de las cuotas. Las simulaciones y el motor habitual de Nova siguen disponibles independientemente de ZEUS.
 
-## Qué protege cada capa
+## Cómo se controla el acceso
 
-| Capa | Comportamiento |
+- **Vercel → puerta local.** La función solo opera en `VERCEL_ENV=production` y acepta el host HTTPS exacto configurado. Exige el mismo origen para POST. Vercel usa una credencial privada entre servidores para hablar con la puerta, que escucha en `127.0.0.1:8790`. ngrok debe apuntar únicamente a ese puerto. La API directa de ZEUS, sus bibliotecas y la interfaz administrativa quedan fuera de la puerta.
+- **Navegador.** El primer GET de estado emite una cookie anónima firmada, Secure, HttpOnly y SameSite Strict. Caduca a las ocho horas. Identifica un navegador, no una cuenta personal. El perfil de la beta queda separado por sesión y pestaña. Si varias personas comparten un perfil de navegador, deben usar perfiles distintos para aislar sus conversaciones. **Reiniciar entrevista** borra el perfil y la sesión correspondiente. ZEUS conserva su TTL de 30 minutos.
+- **Cuotas por minuto.** Cada navegador puede hacer 8 POST y 20 GET, con un máximo de 3 sesiones activas. Por salida de red se admiten 16 POST y 35 GET. Vercel proporciona la IP y la función envía solo su HMAC a la puerta. El máximo global es 30 POST y 100 GET por minuto. La puerta admite una sola inferencia simultánea y un máximo de 8192 bytes por solicitud.
+- **Presupuesto diario global.** La puerta de Windows admite por defecto **120 intentos de generación por día UTC**. Cada conversación, entrevista o recomendación admitida reserva una unidad antes de llegar a ZEUS. Las cancelaciones y los fallos no devuelven esa unidad. Estado y borrado permanecen disponibles dentro de sus límites normales. Si se agota el presupuesto, devuelve 429 y el tiempo hasta el siguiente día UTC. El contador solo guarda día y cantidad en `.zeus-beta/daily-usage.json`. Se conserva al reiniciar la puerta y falla de forma cerrada si no se puede leer o escribir.
+- **Control operativo.** Desde ZEUS Control Center se puede detener el túnel o la puerta para cortar el acceso, sin esperar un despliegue. La variable de Vercel deshabilita la función en el siguiente despliegue con esa configuración. El push a `main` no lanza un despliegue automático.
+
+## Variables definitivas de Vercel
+
+Configura las variables en **Settings → Environment Variables → Production**. Vercel proporciona `VERCEL_ENV` y el encabezado `x-vercel-forwarded-for`.
+
+| Variable | Valor |
 | --- | --- |
-| Vercel Deployment Protection | Controla quién puede acceder al videojuego y a sus rutas API. Autoriza únicamente las cuentas seleccionadas. |
-| Función de NextYou | Requiere Preview, la URL exacta, origen del propio sitio para POST y una cookie firmada. El primer GET inicia la sesión automáticamente. |
-| Puerta de ZEUS | Acepta solo estado, conversación, entrevista, recomendaciones y borrado mediante un secreto independiente entre servidores. Las rutas administrativas, Knowledge y el acceso directo a ZEUS quedan fuera. |
-| Sesión y límites | La identidad anónima por navegador separa conversaciones y caduca a las ocho horas. Cada navegador recibe hasta 8 POST, 20 GET por minuto y 3 sesiones activas. Por salida de red se limitan a 16 POST y 35 GET por minuto, con un identificador HMAC de la IP de Vercel. No se envía la IP en claro a la puerta. El límite global es 30 POST, 100 GET por minuto y una inferencia simultánea. |
+| `NEXTYOU_ZEUS_BETA` | `disabled` por ahora. Usar `enabled` únicamente en el despliegue autorizado. |
+| `NEXTYOU_PRODUCTION_ORIGIN` | URL HTTPS exacta de producción, sin ruta ni barra final. Ejemplo `https://nextyou.vercel.app`. Usa el dominio real que muestra el proyecto. |
+| `ZEUS_GATEWAY_TOKEN` | Variable sensible. Copia su valor de `.zeus-beta/access.json`. Debe coincidir con el de la puerta Windows. |
+| `ZEUS_BETA_COOKIE_KEY` | Variable sensible. Copia su valor distinto del mismo archivo privado. |
+| `ZEUS_GATEWAY_ORIGIN` | URL HTTPS asignada por ngrok, sin ruta ni barra final. Puede quedar sin configurar hasta autorizar el túnel. |
 
-La cookie de NextYou separa los usos de ZEUS en navegadores distintos. La autorización de la persona corresponde a Vercel. Un mismo perfil de navegador comparte la cookie. Para cambiar de persona, usa perfiles distintos del navegador. El botón **Reiniciar entrevista** elimina la sesión remota y el perfil local correspondiente. ZEUS conserva el vencimiento de 30 minutos de inactividad. Los límites de la puerta se guardan en memoria y se reinician con el proceso.
+En Windows, deja `ZEUS_API_KEY` y `ZEUS_GATEWAY_TOKEN` en `.env.local`. Ajusta allí `ZEUS_DAILY_GENERATION_LIMIT` si quieres otro máximo entre 1 y 500. Esta variable es local y se aplica al reiniciar la puerta. Si falta el archivo de valores privados, `node scripts/zeus-beta-provision.mjs` lo prepara sin mostrar valores. El material privado y el contador se ignoran en Git. Los hashes de invitaciones y las variables del Preview anterior ya no son necesarios.
 
-## Configuración de Vercel
-
-1. En el proyecto, abre **Settings → Deployment Protection** y activa **Vercel Authentication** para Preview. En **Share** del Preview concede acceso a las cuentas concretas, por ejemplo mediante solicitudes de acceso aprobadas. Evita Shareable Links, excepciones y bypass de protección para este grupo.
-2. Usa la **URL HTTPS única del despliegue Preview**. Standard Protection en Hobby cubre Preview, pero deja accesible el dominio de producción. Verifica la página y `/api/nova-zeus` en una ventana privada sin iniciar sesión en Vercel y, si es posible, desde una cuenta que no tenga acceso. La función local no puede verificar la configuración del panel de Vercel.
-3. Configura variables de ámbito **Preview**. Conserva `NEXTYOU_ZEUS_BETA=disabled` hasta verificar la protección y autorizar por separado la apertura del túnel. El push a `main` sigue con despliegues automáticos desactivados.
-
-| Variable en Vercel | Cómo obtener el valor |
-| --- | --- |
-| `NEXTYOU_ZEUS_BETA` | `disabled` ahora. `enabled` solo en el Preview privado verificado y autorizado. |
-| `ZEUS_GATEWAY_ORIGIN` | URL HTTPS que asignará ngrok, sin ruta ni barra, cuando se autorice abrir el túnel. Puede quedar sin configurar por ahora. |
-| `ZEUS_GATEWAY_TOKEN` | Copiar de `.zeus-beta/access.json`. Es el mismo valor que usa la puerta en el `.env.local` de Windows. |
-| `ZEUS_BETA_COOKIE_KEY` | Copiar el otro valor privado de `.zeus-beta/access.json`. Firma la cookie del navegador. |
-
-Vercel suministra `VERCEL_ENV`, `VERCEL_URL` y `x-vercel-forwarded-for`. NextYou deriva el origen permitido de `VERCEL_URL` automáticamente. Mantén disponibles sus variables de sistema para las funciones. La clave `ZEUS_API_KEY` permanece en el equipo Windows. Los hashes de invitaciones ya no forman parte de la configuración. Si los configuraste antes en Vercel, puedes retirarlos del entorno después de migrar.
-
-Para preparar el archivo privado en otro equipo, ejecuta `node scripts/zeus-beta-provision.mjs`. El script conserva la credencial de puerta si ya existe en `.env.local`, crea una clave de firma independiente y no imprime valores. Si la puerta no tenía credencial, copia el nuevo `ZEUS_GATEWAY_TOKEN` también al `.env.local` de Windows. El archivo es local y Git lo ignora.
-
-## Controles y pruebas
+## Pruebas y operación
 
 ```powershell
 pwsh -NoProfile -STA -File scripts/zeus-control-center.ps1
@@ -39,6 +33,6 @@ $env:ZEUS_BETA_TEST_REAL = '1'
 node --env-file=.env.local scripts/zeus-beta.check.mjs
 ```
 
-La primera ejecución del centro se mantiene local. Tras autorización expresa, el indicador `-AllowExternal` habilita el botón de ngrok con confirmación. El túnel apunta únicamente a la puerta de enlace en `127.0.0.1:8790`. ZEUS y sus bibliotecas usan un puerto local aparte. Para las primeras pruebas usa perfiles ficticios. Cuando se habilite la conexión externa, los mensajes pasarán por Vercel y ngrok.
+El centro se abre en modo local. El indicador `-AllowExternal` solo corresponde a un arranque autorizado y el botón todavía pide confirmación. Las pruebas locales emulan la función de Vercel y el host de producción. Comprueban, entre otros casos, el rechazo de Preview, dominio incorrecto, cookies alteradas, rotación de cookies, agotamiento diario, persistencia, SSE, recomendaciones y borrado. Falta probar la conexión externa una vez autorizada. Para las primeras pruebas, usa perfiles ficticios. Los mensajes remotos pasarían por Vercel y ngrok.
 
-Las pruebas locales cubren sesión automática, orígenes, cookies alteradas y vencidas, límites aun al rotar cookies, aislamiento, SSE y borrado. La comprobación real del alcance de la protección del Preview requiere acceso a Vercel. [Vercel Authentication](https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication) · [Protección por entorno](https://vercel.com/docs/deployment-protection) · [Encabezados de solicitud](https://vercel.com/docs/headers/request-headers)
+[Vercel · Entornos y variables](https://vercel.com/docs/environment-variables) · [Vercel · Encabezados de solicitud](https://vercel.com/docs/headers/request-headers)

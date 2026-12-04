@@ -10,10 +10,10 @@ const digest=value=>createHash('sha256').update(value).digest('hex');
 const sign=(key,user,expiry)=>createHmac('sha256',key).update('session:'+user+':'+expiry).digest('hex');
 
 function settings(env){
-  if(env.NEXTYOU_ZEUS_BETA!=='enabled'||env.VERCEL_ENV!=='preview'||!strong(env.ZEUS_GATEWAY_TOKEN)||!strong(env.ZEUS_BETA_COOKIE_KEY)||
+  if(env.NEXTYOU_ZEUS_BETA!=='enabled'||env.VERCEL_ENV!=='production'||!strong(env.ZEUS_GATEWAY_TOKEN)||!strong(env.ZEUS_BETA_COOKIE_KEY)||
      sameSecret(env.ZEUS_GATEWAY_TOKEN,env.ZEUS_BETA_COOKIE_KEY))throw Error('Beta desactivada.');
-  const site=new URL('https://'+env.VERCEL_URL),gateway=new URL(env.ZEUS_GATEWAY_ORIGIN);
-  if(!/^[a-z0-9-]+\.vercel\.app$/.test(env.VERCEL_URL??'')||gateway.protocol!=='https:'||
+  const site=new URL(env.NEXTYOU_PRODUCTION_ORIGIN),gateway=new URL(env.ZEUS_GATEWAY_ORIGIN);
+  if(site.protocol!=='https:'||site.port||env.NEXTYOU_PRODUCTION_ORIGIN!==site.origin||!site.hostname.includes('.')||isIP(site.hostname)||gateway.protocol!=='https:'||
      env.ZEUS_GATEWAY_ORIGIN!==gateway.origin||gateway.port||
      !/^[a-z0-9-]+\.(?:ngrok-free\.(?:app|dev)|ngrok\.(?:app|dev))$/.test(gateway.hostname))
     throw Error('Orígenes inválidos.');
@@ -24,7 +24,7 @@ export function createBetaHandler(env=process.env,fetchGateway=fetch,now=Date.no
   return async function beta(req,res){
     const fail=(status,error,extra)=>json(res,status,{error,...extra});
     let config;
-    try{config=settings(env);}catch{return fail(503,'La beta privada de ZEUS está desactivada o falta configurarla.');}
+    try{config=settings(env);}catch{return fail(503,'ZEUS remoto está desactivado o falta configurar Production.');}
     const {site,gateway}=config;
     if(!['GET','POST'].includes(req.method))return fail(405,'Método no permitido.');
     if(req.headers.host!==site.host||(req.headers.origin&&req.headers.origin!==site.origin)||
@@ -71,7 +71,7 @@ export function createBetaHandler(env=process.env,fetchGateway=fetch,now=Date.no
       }else if(type.startsWith('application/json')){
         const result=await response.json();
         if(req.method==='GET'&&response.ok)result.betaSession=digest(signature).slice(0,32);
-        return json(res,response.status,result,{...(setCookie&&response.ok?{'Set-Cookie':setCookie}:{}),...(response.status===429?{'Retry-After':'5'}:{})});
+        return json(res,response.status,result,{...(setCookie&&response.ok?{'Set-Cookie':setCookie}:{}),...(response.status===429?{'Retry-After':String(Number.isSafeInteger(result.retryAfter)&&result.retryAfter>0?result.retryAfter:5)}:{})});
       }else return fail(502,'La puerta de enlace de ZEUS no está disponible.');
     }catch{
       if(!res.headersSent&&!controller.signal.aborted)return fail(timeout.aborted?504:502,timeout.aborted?'ZEUS tardó demasiado en responder.':'No se pudo conectar con ZEUS.');

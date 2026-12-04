@@ -1,10 +1,11 @@
 import {createServer} from 'node:http';
 import {Readable} from 'node:stream';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {dailyBudget} from './zeus-daily-budget.js';
 import {handleZeus} from './zeus-provider.js';
 import {betaIdentity,json,readBody,sameSecret,strong} from './zeus-beta-common.js';
 
-export function createGateway(env=process.env,fetchZeus=fetch,now=Date.now){
+export function createGateway(env=process.env,fetchZeus=fetch,now=Date.now,budget=dailyBudget(env.ZEUS_DAILY_GENERATION_LIMIT,now)){
   if(!strong(env.ZEUS_GATEWAY_TOKEN)||!env.ZEUS_API_KEY||sameSecret(env.ZEUS_GATEWAY_TOKEN,env.ZEUS_API_KEY))
     throw Error('Configura ZEUS_GATEWAY_TOKEN independiente y ZEUS_API_KEY en el entorno local.');
   const counters=new Map(),leases=new Map();
@@ -38,6 +39,8 @@ export function createGateway(env=process.env,fetchZeus=fetch,now=Date.now){
     try{body=JSON.parse(raw);}catch{return reject(res,400,'Solicitud inválida.');}
     if(!body||typeof body!=='object'||Array.isArray(body))return reject(res,400,'Solicitud inválida.');
     const generating=body.action!=='delete';
+    if(generating&&!['general','nextyou_interview','nextyou_recommend'].includes(body.mode))
+      return reject(res,400,'Modo no disponible.');
     if(generating&&inFlight)return reject(res,429,'Solo se admite una generación de ZEUS a la vez.');
     const scoped=(!generating||['general','nextyou_interview'].includes(body.mode))&&
       typeof body.session==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(body.session);
@@ -50,6 +53,10 @@ export function createGateway(env=process.env,fetchZeus=fetch,now=Date.now){
     leases.set(owner,owned);
     if(scoped&&generating&&!owned.has(body.session)&&owned.size>=3)
       return reject(res,429,'Este cupo alcanzó el máximo de tres sesiones activas.');
+    if(generating){
+      const retry=budget.reserve();
+      if(retry)return json(res,429,{error:'Se agotó el límite diario de ZEUS.',retryAfter:retry},{'Retry-After':String(retry)});
+    }
     const turn=generating?{owner,session:body.session,deleted:false}:null;
     if(turn)inFlight=turn;
     const request=Object.assign(Readable.from([Buffer.from(raw)]),{headers:req.headers,method:req.method,socket:req.socket});
@@ -74,6 +81,7 @@ export function createGateway(env=process.env,fetchZeus=fetch,now=Date.now){
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  const server=createGateway();
+  const dailyFile=fileURLToPath(new URL('../.zeus-beta/daily-usage.json',import.meta.url));
+  const server=createGateway(process.env,fetch,Date.now,dailyBudget(process.env.ZEUS_DAILY_GENERATION_LIMIT,Date.now,dailyFile));
   server.listen(8790,'127.0.0.1',()=>console.log('ZEUS Beta · http://127.0.0.1:8790'));
 }
