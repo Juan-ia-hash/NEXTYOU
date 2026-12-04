@@ -36,3 +36,33 @@ node --env-file=.env.local scripts/zeus-beta.check.mjs
 El centro se abre en modo local. El indicador `-AllowExternal` solo corresponde a un arranque autorizado y el botón todavía pide confirmación. Las pruebas locales emulan la función de Vercel y el host de producción. Comprueban, entre otros casos, el rechazo de Preview, dominio incorrecto, cookies alteradas, rotación de cookies, agotamiento diario, persistencia, SSE, recomendaciones y borrado. Falta probar la conexión externa una vez autorizada. Para las primeras pruebas, usa perfiles ficticios. Los mensajes remotos pasarían por Vercel y ngrok.
 
 [Vercel · Entornos y variables](https://vercel.com/docs/environment-variables) · [Vercel · Encabezados de solicitud](https://vercel.com/docs/headers/request-headers)
+
+## Diagnosticar HTTP 503 sin abrir el túnel
+
+El mensaje «ZEUS remoto está desactivado o falta configurar Production» se genera antes de solicitar nada a ngrok. El navegador conserva el texto genérico. La función registra un objeto con `component: nextyou-zeus`, `event` y `codes` en Runtime Logs. Los registros de aplicación de este diagnóstico no incluyen secretos, IP, cookies, URL ni cuerpos. Se emite una vez por combinación de códigos y por instancia para GET.
+
+1. Mantén `NEXTYOU_ZEUS_BETA=disabled`, la puerta externa apagada y ngrok detenido.
+2. En Vercel verifica que las cinco variables se asignen a **Production**. En **Settings → Environment Variables**, activa **Automatically expose System Environment Variables**. `VERCEL_ENV` lo suministra Vercel.
+3. Crea manualmente un despliegue **Production** del commit corregido. Los cambios de entorno se aplican al nuevo despliegue. Deja el interruptor en `disabled`.
+4. Abre una vez `https://nextyou-py6m.vercel.app/api/nova-zeus`. El 503 sigue siendo esperado en esta comprobación. En **Logs**, filtra por **Production**, la ruta y HTTP 503. Busca `nextyou-zeus` y revisa únicamente la lista `codes`.
+5. Corrige los códigos distintos de `REMOTE_DISABLED` y repite con un nuevo despliegue si cambiaste variables. Si solo aparece `REMOTE_DISABLED`, la configuración pasó las validaciones locales y la función no intentó conectar con la puerta. Una comprobación externa autorizada sigue siendo necesaria para confirmar que ambos servidores tienen la misma credencial.
+
+| Código | Qué revisar |
+| --- | --- |
+| `REMOTE_DISABLED` | Esperado con el interruptor ausente o en `disabled`. |
+| `ENABLE_FLAG_INVALID` | Usar exactamente `disabled` o `enabled`, sin espacios ni comillas literales. |
+| `VERCEL_ENV_MISSING` | Habilitar la exposición de variables del sistema. |
+| `VERCEL_ENV_NOT_PRODUCTION` | Desplegar en Production y comprobar la promoción del dominio. |
+| `ZEUS_GATEWAY_TOKEN_MISSING`, `ZEUS_BETA_COOKIE_KEY_MISSING` | Revisar el ámbito Production y el despliegue aplicado. |
+| `ZEUS_GATEWAY_TOKEN_INVALID_FORMAT`, `ZEUS_BETA_COOKIE_KEY_INVALID_FORMAT` | Copiar el campo correspondiente de `.zeus-beta/access.json`, 64 caracteres hexadecimales en minúscula, sin espacios ni comillas. |
+| `SHARED_GATEWAY_AND_COOKIE_KEY` | Usar las dos claves distintas de `access.json`. |
+| `NEXTYOU_PRODUCTION_ORIGIN_*`, `ZEUS_GATEWAY_ORIGIN_*` | El sufijo indica ausencia, URL inválida, origen HTTPS no exacto o host fuera de la lista. Especifica solo el origen HTTPS y sin barra final. |
+| `REQUEST_HOST_MISMATCH` | Comparar el dominio abierto con `NEXTYOU_PRODUCTION_ORIGIN`. Si el entorno es válido, la petición al host incorrecto recibe 403. |
+
+La configuración esperada del dominio es `NEXTYOU_PRODUCTION_ORIGIN=https://nextyou-py6m.vercel.app`. Para `ZEUS_GATEWAY_ORIGIN`, copia solo el origen HTTPS asignado por ngrok, sin ruta `/beta/nova` y sin barra final. Si todavía no configuraste la URL de ngrok, `ZEUS_GATEWAY_ORIGIN_MISSING` es esperado durante la comprobación apagada.
+
+## Reabrir ZEUS Control Center
+
+El centro conserva el registro local de ZEUS, puerta y ngrok en `.zeus-beta/control-processes/`. Cerrar la ventana deja en ejecución los procesos iniciados. Al volver a abrirla, los botones de detener comprueban PID, instante de inicio, ejecutable, huella de la línea de comandos y propietario. Para ZEUS se confirma además que el proceso registrado corresponde al servidor de loopback y se solicita un cierre ordenado. El registro queda fuera de Git. Los servicios iniciados antes de instalar esta versión carecen de registro y el centro los deja en ejecución. Ciérralos desde su consola original y arráncalos desde el nuevo centro si deseas administrarlos con él.
+
+[Variables del sistema de Vercel](https://vercel.com/docs/environment-variables/system-environment-variables) · [Runtime Logs de Vercel](https://vercel.com/docs/logs/runtime)

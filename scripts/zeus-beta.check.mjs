@@ -52,10 +52,11 @@ const fake=async(url,options)=>{
 const listen=async server=>{await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});return 'http://127.0.0.1:'+server.address().port;};
 const gateway=createGateway(env,live?fetch:fake,()=>now);
 const gatewayUrl=await listen(gateway);
+const diagnostics=[];
 const handler=createBetaHandler(env,(url,options)=>{
  assert.equal(url.href,env.ZEUS_GATEWAY_ORIGIN+'/beta/nova');
  return fetch(gatewayUrl+url.pathname,options);
-},()=>now);
+},()=>now,line=>diagnostics.push(line));
 const proxy=createServer((req,res)=>{
  req.headers.host=req.headers['x-test-host']??'nextyou-production.vercel.app';
  delete req.headers['x-test-host'];
@@ -99,6 +100,25 @@ try{
  env.NEXTYOU_ZEUS_BETA='disabled';assert.equal((await call()).status,503);
  env.NEXTYOU_ZEUS_BETA='enabled';env.VERCEL_ENV='preview';assert.equal((await call()).status,503);
  env.VERCEL_ENV='production';
+ if(!live){
+  const originalToken=env.ZEUS_GATEWAY_TOKEN,originalCookie=env.ZEUS_BETA_COOKIE_KEY,originalGateway=env.ZEUS_GATEWAY_ORIGIN;
+  env.NEXTYOU_ZEUS_BETA='disabled';
+  delete env.VERCEL_ENV;
+  env.ZEUS_GATEWAY_TOKEN='coded-test-private-value';
+  env.ZEUS_BETA_COOKIE_KEY='';
+  env.ZEUS_GATEWAY_ORIGIN='https://test.ngrok-free.app/path';
+  const offline=await call();
+  assert.equal(offline.status,503);
+  assert.deepEqual(Object.keys(await offline.json()),['error']);
+  const line=diagnostics.at(-1);
+  assert.deepEqual(JSON.parse(line).codes,['REMOTE_DISABLED','VERCEL_ENV_MISSING','ZEUS_GATEWAY_TOKEN_INVALID_FORMAT','ZEUS_BETA_COOKIE_KEY_MISSING','ZEUS_GATEWAY_ORIGIN_NOT_EXACT_HTTPS_ORIGIN']);
+  assert.doesNotMatch(line,/coded-test-private-value|test\.ngrok|Authorization/);
+  const count=diagnostics.length;
+  await call();
+  assert.equal(diagnostics.length,count);
+  env.NEXTYOU_ZEUS_BETA='enabled';env.VERCEL_ENV='production';
+  env.ZEUS_GATEWAY_TOKEN=originalToken;env.ZEUS_BETA_COOKIE_KEY=originalCookie;env.ZEUS_GATEWAY_ORIGIN=originalGateway;
+ }
  const a=await openSession(),b=await openSession();
  assert.equal((await call({mode:'general'},a.slice(0,-1)+(a.endsWith('a')?'b':'a'))).status,401);
  const statusA=await call(undefined,a),statusB=await call(undefined,b);

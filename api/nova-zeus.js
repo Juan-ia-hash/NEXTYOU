@@ -9,25 +9,56 @@ const cookie=(value,maxAge)=>cookieName+'='+value+'; Path=/; Max-Age='+maxAge+';
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const sign=(key,user,expiry)=>createHmac('sha256',key).update('session:'+user+':'+expiry).digest('hex');
 
-function settings(env){
-  if(env.NEXTYOU_ZEUS_BETA!=='enabled'||env.VERCEL_ENV!=='production'||!strong(env.ZEUS_GATEWAY_TOKEN)||!strong(env.ZEUS_BETA_COOKIE_KEY)||
-     sameSecret(env.ZEUS_GATEWAY_TOKEN,env.ZEUS_BETA_COOKIE_KEY))throw Error('Beta desactivada.');
-  const site=new URL(env.NEXTYOU_PRODUCTION_ORIGIN),gateway=new URL(env.ZEUS_GATEWAY_ORIGIN);
-  if(site.protocol!=='https:'||site.port||env.NEXTYOU_PRODUCTION_ORIGIN!==site.origin||!site.hostname.includes('.')||isIP(site.hostname)||gateway.protocol!=='https:'||
-     env.ZEUS_GATEWAY_ORIGIN!==gateway.origin||gateway.port||
-     !/^[a-z0-9-]+\.(?:ngrok-free\.(?:app|dev)|ngrok\.(?:app|dev))$/.test(gateway.hostname))
-    throw Error('Orígenes inválidos.');
-  return {site,gateway};
+function inspectOrigin(value,key,issues,acceptHost){
+  if(!value){issues.push(key+'_MISSING');return;}
+  let address;
+  try{address=new URL(value);}catch{issues.push(key+'_INVALID_URL');return;}
+  if(address.protocol!=='https:'||address.port||value!==address.origin){
+    issues.push(key+'_NOT_EXACT_HTTPS_ORIGIN');return;
+  }
+  if(!acceptHost(address.hostname)){issues.push(key+'_HOST_NOT_ALLOWED');return;}
+  return address;
 }
 
-export function createBetaHandler(env=process.env,fetchGateway=fetch,now=Date.now){
+function settings(env){
+  const issues=[];
+  if(env.NEXTYOU_ZEUS_BETA!=='enabled')
+    issues.push(!env.NEXTYOU_ZEUS_BETA||env.NEXTYOU_ZEUS_BETA==='disabled'?'REMOTE_DISABLED':'ENABLE_FLAG_INVALID');
+  if(env.VERCEL_ENV!=='production')
+    issues.push(env.VERCEL_ENV?'VERCEL_ENV_NOT_PRODUCTION':'VERCEL_ENV_MISSING');
+  for(const key of ['ZEUS_GATEWAY_TOKEN','ZEUS_BETA_COOKIE_KEY']){
+    if(!strong(env[key]))issues.push(key+(env[key]?'_INVALID_FORMAT':'_MISSING'));
+  }
+  if(strong(env.ZEUS_GATEWAY_TOKEN)&&sameSecret(env.ZEUS_GATEWAY_TOKEN,env.ZEUS_BETA_COOKIE_KEY))
+    issues.push('SHARED_GATEWAY_AND_COOKIE_KEY');
+  const site=inspectOrigin(env.NEXTYOU_PRODUCTION_ORIGIN,'NEXTYOU_PRODUCTION_ORIGIN',issues,
+    host=>host.includes('.')&&!isIP(host)&&/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host));
+  const gateway=inspectOrigin(env.ZEUS_GATEWAY_ORIGIN,'ZEUS_GATEWAY_ORIGIN',issues,
+    host=>/^[a-z0-9-]+\.(?:ngrok-free\.(?:app|dev)|ngrok\.(?:app|dev))$/.test(host));
+  return {site,gateway,issues};
+}
+
+export function createBetaHandler(env=process.env,fetchGateway=fetch,now=Date.now,logger=console.warn){
+  const logged=new Set();
+  function report(event,codes){
+    const stamp=event+':'+codes.join(',');
+    if(logged.has(stamp))return;
+    logged.add(stamp);
+    logger(JSON.stringify({component:'nextyou-zeus',event,codes}));
+  }
   return async function beta(req,res){
     const fail=(status,error,extra)=>json(res,status,{error,...extra});
-    let config;
-    try{config=settings(env);}catch{return fail(503,'ZEUS remoto está desactivado o falta configurar Production.');}
-    const {site,gateway}=config;
+    const {site,gateway,issues}=settings(env);
+    if(issues.length){
+      if(req.method==='GET')report('configuration',site&&req.headers.host!==site.host?[...issues,'REQUEST_HOST_MISMATCH']:issues);
+      return fail(503,'ZEUS remoto está desactivado o falta configurar Production.');
+    }
     if(!['GET','POST'].includes(req.method))return fail(405,'Método no permitido.');
-    if(req.headers.host!==site.host||(req.headers.origin&&req.headers.origin!==site.origin)||
+    if(req.headers.host!==site.host){
+      if(req.method==='GET')report('access',['REQUEST_HOST_MISMATCH']);
+      return fail(403,'Origen no autorizado.');
+    }
+    if((req.headers.origin&&req.headers.origin!==site.origin)||
        (req.headers['sec-fetch-site']&&!['same-origin','none'].includes(req.headers['sec-fetch-site']))||
        (req.method==='POST'&&req.headers.origin!==site.origin))return fail(403,'Origen no autorizado.');
     let raw,body;

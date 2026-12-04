@@ -12,7 +12,8 @@ $catalog = Join-Path $root 'server\zeus-catalog.json'
 $node = (Get-Command node.exe).Source
 $startupPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $startupName = 'ZeusControlCenter'
-$managed = @{}
+. (Join-Path $PSScriptRoot 'zeus-process-registry.ps1')
+$processDirectory=Join-Path $root '.zeus-beta\control-processes'
 $scriptPath=$PSCommandPath
 Add-Type @"
 using System;
@@ -100,30 +101,52 @@ function Add-Button([string]$Text,[scriptblock]$Action) {
   $actions.Controls.Add($button)
 }
 function New-Managed([string]$Name,[string]$File,[string[]]$Arguments,[string]$Directory){
-  $existing=$managed[$Name]
-  if($existing -and !$existing.HasExited){throw "$Name ya se inició desde esta ventana."}
-  $managed[$Name]=Start-Process -FilePath $File -ArgumentList $Arguments -WorkingDirectory $Directory -WindowStyle Hidden -PassThru
-  $feedback.Text="Iniciando $Name…"
+  Invoke-ZeusProcessRegistry $processDirectory {
+    if(Get-OwnedZeusProcess $processDirectory $Name){throw "$Name ya se inició desde el centro de control."}
+    $entry=Start-Process -FilePath $File -ArgumentList $Arguments -WorkingDirectory $Directory -WindowStyle Hidden -PassThru
+    try{
+      $identity=Get-ZeusProcessIdentity $entry
+      if(!$identity){throw "$Name terminó antes de poder registrar su identidad."}
+      $expected=switch($Name){
+        'ZEUS' {'phase8_web\.py.+--phase9'}
+        'Puerta' {'server[/\\]zeus-gateway\.js'}
+        'ngrok' {'http\s+"?http://127\.0\.0\.1:8790"?\s+--inspect=false'}
+      }
+      if($identity.command -notmatch $expected){throw 'El proceso iniciado no coincide con el servicio solicitado.'}
+      Save-ZeusProcessRecord $processDirectory $Name $identity
+    }catch{
+      if(!$entry.HasExited){$entry.Kill($true)}
+      throw
+    }
+    $feedback.Text="Iniciando $Name…"
+  }
 }
 function Stop-Managed([string]$Name){
-  $entry=$managed[$Name]
-  if(!$entry -or $entry.HasExited){throw "$Name no está bajo el control de esta ventana."}
-  if($Name -eq 'ZEUS'){
-    $state=Get-LocalJson 'http://127.0.0.1:8789/api/platform'
-    if(!$state -or $state.busy){throw 'Espera a que ZEUS termine la generación o detenla desde el chat.'}
-  }
-  if($Name -eq 'ZEUS'){
-    $listener=Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8789 -State Listen | Select-Object -First 1
-    $owner=Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
-    if($owner.CommandLine -notmatch 'phase8_web\.py' -or ($owner.ProcessId -ne $entry.Id -and $owner.ParentProcessId -ne $entry.Id)){
-      throw 'El servidor localizado no pertenece a esta ventana.'
+  Invoke-ZeusProcessRegistry $processDirectory {
+    $entry=Get-OwnedZeusProcess $processDirectory $Name
+    if(!$entry){throw "$Name no tiene un registro válido de este centro. Se conservó el proceso."}
+    if($Name -eq 'ZEUS'){
+      $state=Get-LocalJson 'http://127.0.0.1:8789/api/platform'
+      if(!$state -or $state.busy){throw 'Espera a que ZEUS termine la generación o detenla desde el chat.'}
+      $listener=Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8789 -State Listen | Select-Object -First 1
+      if(!$listener){throw 'No se pudo verificar el puerto de ZEUS.'}
+      $ownerHandle=Get-Process -Id $listener.OwningProcess -ErrorAction Stop
+      [void]$ownerHandle.SafeHandle
+      $owner=Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
+      if($owner.CommandLine -notmatch 'phase8_web\.py' -or
+         ($owner.ProcessId -ne $entry.Id -and $owner.ParentProcessId -ne $entry.Id)){
+        throw 'El servidor localizado no pertenece al proceso registrado.'
+      }
+      if(!(Get-OwnedZeusProcess $processDirectory $Name)){throw 'Cambió la identidad de ZEUS.'}
+      & $python -B (Join-Path $PSScriptRoot 'zeus-stop-console.py') $owner.ProcessId $entry.Id
+      if($LASTEXITCODE -ne 0){throw 'No se pudo cerrar la consola de ZEUS de forma segura.'}
+    } else {
+      $entry.Kill($true)
     }
-    & $python -B (Join-Path $PSScriptRoot 'zeus-stop-console.py') $owner.ProcessId $entry.Id
-    if($LASTEXITCODE -ne 0){throw 'No se pudo cerrar la consola de ZEUS de forma segura.'}
-  } else {& taskkill.exe /PID $entry.Id /T /F 2>$null | Out-Null}
-  if(!$entry.WaitForExit(5000)){throw "No se confirmó que $Name se haya detenido."}
-  $managed.Remove($Name)
-  $feedback.Text="$Name detenido."
+    if(!$entry.WaitForExit(5000)){throw "No se confirmó que $Name se haya detenido."}
+    Remove-Item -LiteralPath (Get-ZeusProcessRecordPath $processDirectory $Name)
+    $feedback.Text="$Name detenido."
+  }
 }
 function Refresh-Panel {
   $state=Get-ProcessStatus
@@ -133,7 +156,7 @@ function Refresh-Panel {
   $status.Text="ZEUS: $zeusStatus  $($state.Zeus.version)`r`nModelo cargado: $($state.Zeus.model)`r`nPuerta de enlace: $gatewayStatus   |   ngrok: $tunnelStatus`r`nRAM: $($state.Ram ?? 'No disponible')   |   VRAM: $(if($state.Vram){$state.Vram+' MiB'}else{'No disponible'})"
 }
 Add-Button 'Iniciar ZEUS' {
-  if(Get-LocalJson 'http://127.0.0.1:8789/api/platform'){throw 'ZEUS ya está disponible. Este centro solo detiene procesos que inició.'}
+  if(Get-LocalJson 'http://127.0.0.1:8789/api/platform'){throw 'ZEUS ya está disponible. Solo se detienen procesos registrados por este centro.'}
   $keys=Join-Path $zeus 'private\zeus-api.keys'
   if(!(Test-Path -LiteralPath $keys)){throw 'Falta el archivo local de hashes de ZEUS.'}
   New-Managed 'ZEUS' $python @('-B','scripts\phase8_web.py','--phase9','--api-keys','private\zeus-api.keys','--nextyou-catalog',('"' + $catalog + '"')) $zeus
@@ -176,13 +199,6 @@ $form.Add_Shown({
     $form.DialogResult=[Windows.Forms.DialogResult]::OK
     $form.Close()
   } else {$timer.Start()}
-})
-$form.Add_FormClosing({
-  param($sender,$eventArgs)
-  if(@($managed.Values | Where-Object {!$_.HasExited}).Count){
-    $eventArgs.Cancel=$true
-    $feedback.Text='Detén primero los procesos iniciados desde este centro de control.'
-  }
 })
 $result=$form.ShowDialog()
 $timer.Stop();$timer.Dispose();$form.Dispose()
