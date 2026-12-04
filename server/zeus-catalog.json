@@ -1,0 +1,205 @@
+{
+  "estado": "autorizado",
+  "carreras": [
+    {
+      "id_nextyou": "C01",
+      "nombre": "Ingeniería de Sistemas",
+      "descripcion": "Desarrollo de software; Análisis de sistemas; Gestión de proyectos TI"
+    },
+    {
+      "id_nextyou": "C02",
+      "nombre": "Ciencia de Datos",
+      "descripcion": "Análisis de datos; Ciencia de datos; Análisis de negocios"
+    },
+    {
+      "id_nextyou": "C03",
+      "nombre": "Ingeniería de Software",
+      "descripcion": "Desarrollo web o móvil; Control de calidad; Arquitectura de software"
+    },
+    {
+      "id_nextyou": "C04",
+      "nombre": "Ciberseguridad",
+      "descripcion": "Análisis de seguridad; Auditoría de sistemas; Respuesta a incidentes"
+    },
+    {
+      "id_nextyou": "C05",
+      "nombre": "Ingeniería Electrónica",
+      "descripcion": "Diseño electrónico; Automatización; Telecomunicaciones"
+    },
+    {
+      "id_nextyou": "C06",
+      "nombre": "Ingeniería Industrial",
+      "descripcion": "Mejora de procesos; Logística; Producción"
+    },
+    {
+      "id_nextyou": "C07",
+      "nombre": "Ingeniería Civil",
+      "descripcion": "Obras; Proyectos; Supervisión"
+    },
+    {
+      "id_nextyou": "C08",
+      "nombre": "Ingeniería Mecánica",
+      "descripcion": "Mantenimiento; Diseño mecánico; Energía"
+    },
+    {
+      "id_nextyou": "C09",
+      "nombre": "Ingeniería Ambiental",
+      "descripcion": "Gestión ambiental; Consultoría; Fiscalización"
+    },
+    {
+      "id_nextyou": "C10",
+      "nombre": "Ingeniería de Minas",
+      "descripcion": "Operaciones mineras; Seguridad; Planeamiento de mina"
+    },
+    {
+      "id_nextyou": "C11",
+      "nombre": "Medicina Humana",
+      "descripcion": "Medicina general; Especialidades; Salud pública"
+    },
+    {
+      "id_nextyou": "C12",
+      "nombre": "Enfermería",
+      "descripcion": "Hospitales y clínicas; Salud comunitaria; Salud ocupacional"
+    },
+    {
+      "id_nextyou": "C13",
+      "nombre": "Psicología",
+      "descripcion": "Psicología clínica; Psicología educativa; Recursos humanos"
+    },
+    {
+      "id_nextyou": "C14",
+      "nombre": "Odontología",
+      "descripcion": "Consultorio; Clínicas; Salud pública"
+    },
+    {
+      "id_nextyou": "C15",
+      "nombre": "Nutrición y Dietética",
+      "descripcion": "Nutrición clínica; Nutrición deportiva; Industria alimentaria"
+    },
+    {
+      "id_nextyou": "C16",
+      "nombre": "Administración",
+      "descripcion": "Gestión de empresas; Emprendimiento; Operaciones"
+    },
+    {
+      "id_nextyou": "C17",
+      "nombre": "Contabilidad",
+      "descripcion": "Contabilidad; Auditoría; Tributación"
+    },
+    {
+      "id_nextyou": "C18",
+      "nombre": "Economía",
+      "descripcion": "Análisis económico; Banca; Sector público"
+    },
+    {
+      "id_nextyou": "C19",
+      "nombre": "Marketing",
+      "descripcion": "Marketing digital; Investigación de mercados; Gestión de marca"
+    },
+    {
+      "id_nextyou": "C20",
+      "nombre": "Negocios Internacionales",
+      "descripcion": "Comercio exterior; Aduanas; Ventas internacionales"
+    },
+    {
+      "id_nextyou": "C21",
+      "nombre": "Derecho",
+      "descripcion": "Abogacía; Asesoría legal; Sector público"
+    },
+    {
+      "id_nextyou": "C22",
+      "nombre": "Ciencias de la Comunicación",
+      "descripcion": "Periodismo; Comunicación corporativa; Producción audiovisual"
+    },
+    {
+      "id_nextyou": "C23",
+      "nombre": "Educación",
+      "descripcion": "Docencia; Tutoría; Diseño de materiales"
+    },
+    {
+      "id_nextyou": "C24",
+      "nombre": "Trabajo Social",
+      "descripcion": "Programas sociales; Salud; Recursos humanos"
+    },
+    {
+      "id_nextyou": "C25",
+      "nombre": "Arquitectura",
+      "descripcion": "Diseño arquitectónico; Urbanismo; Supervisión"
+    },
+    {
+      "id_nextyou": "C26",
+      "nombre": "Diseño Gráfico",
+      "descripcion": "Diseño de marca; Diseño digital; Ilustración"
+    },
+    {
+      "id_nextyou": "C27",
+      "nombre": "Desarrollo de Software",
+      "descripcion": "Programación; Soporte de aplicaciones; Pruebas de software"
+    },
+    {
+      "id_nextyou": "C28",
+      "nombre": "Redes y Computación en la Nube",
+      "descripcion": "Administración de redes; Soporte en la nube; Infraestructura"
+    },
+    {
+      "id_nextyou": "C29",
+      "nombre": "Soporte de Tecnologías de la Información",
+      "descripcion": "Mesa de ayuda; Soporte técnico; Mantenimiento"
+    },
+    {
+      "id_nextyou": "C30",
+      "nombre": "Diseño y Desarrollo Web",
+      "descripcion": "Desarrollo web; Maquetación; Diseño de interfaces"
+    },
+    {
+      "id_nextyou": "C31",
+      "nombre": "Electrónica y Automatización Industrial",
+      "descripcion": "Automatización; Instrumentación; Mantenimiento"
+    },
+    {
+      "id_nextyou": "C32",
+      "nombre": "Mecatrónica Automotriz",
+      "descripcion": "Diagnóstico automotriz; Talleres; Concesionarios"
+    },
+    {
+      "id_nextyou": "C33",
+      "nombre": "Electricidad Industrial",
+      "descripcion": "Instalaciones eléctricas; Mantenimiento; Energía"
+    },
+    {
+      "id_nextyou": "C34",
+      "nombre": "Enfermería Técnica",
+      "descripcion": "Clínicas y postas; Cuidado de pacientes; Campañas de salud"
+    },
+    {
+      "id_nextyou": "C35",
+      "nombre": "Gastronomía",
+      "descripcion": "Cocina; Pastelería; Negocio propio"
+    },
+    {
+      "id_nextyou": "C36",
+      "nombre": "Administración de Empresas (técnica)",
+      "descripcion": "Asistencia administrativa; Ventas; Negocio propio"
+    },
+    {
+      "id_nextyou": "C37",
+      "nombre": "Contabilidad (técnica)",
+      "descripcion": "Asistencia contable; Caja; Planillas"
+    },
+    {
+      "id_nextyou": "C38",
+      "nombre": "Logística y Operaciones",
+      "descripcion": "Almacén; Despacho; Compras"
+    },
+    {
+      "id_nextyou": "C39",
+      "nombre": "Marketing Digital y Publicidad",
+      "descripcion": "Gestión de redes; Creación de contenido; Campañas digitales"
+    },
+    {
+      "id_nextyou": "C40",
+      "nombre": "Turismo y Hotelería",
+      "descripcion": "Guiado turístico; Hoteles; Agencias de viaje"
+    }
+  ]
+}

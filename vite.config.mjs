@@ -1,11 +1,13 @@
 import {defineConfig,loadEnv} from 'vite';
 import nova from './api/nova.js';
+import {handleZeus} from './server/zeus-provider.js';
 import rumbo from './api/rumbo.js';
 
 export default defineConfig(({mode})=>{
- const env=loadEnv(mode,process.cwd(),['GROQ_','OPENAI_','NOVA_','CLOUDFLARE_','RUMBO_']);
+ const env=loadEnv(mode,process.cwd(),['GROQ_','OPENAI_','NOVA_','CLOUDFLARE_','RUMBO_','ZEUS_']);
  for(const [key,value] of Object.entries(env))process.env[key]??=value;
  function installNova(server){
+   server.middlewares.use('/api/nova-zeus',(req,res)=>void handleZeus(req,res));
    for(const [route,handler] of [['/api/nova',nova],['/api/rumbo',rumbo]])server.middlewares.use(route,async(req,res)=>{
     const reply={write:chunk=>res.write(chunk),end:chunk=>res.end(chunk),setHeader:(key,value)=>res.setHeader(key,value),status(code){res.statusCode=code;return this;},json(value){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));}};
     try{

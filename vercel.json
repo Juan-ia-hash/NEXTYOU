@@ -7,9 +7,17 @@
     "api/rumbo.js": {
       "includeFiles": "src/orientador/data/*.csv",
       "maxDuration": 30
+    },
+    "api/nova-zeus.js": {
+      "maxDuration": 100
     }
   },
   "framework": "vite",
   "buildCommand": "npm run build",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  }
 }

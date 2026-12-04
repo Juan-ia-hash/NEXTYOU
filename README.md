@@ -89,3 +89,14 @@ Cloudflare terms: https://www.cloudflare.com/terms/
 Cloudflare privacy policy: https://www.cloudflare.com/privacypolicy/
 
 For private team access without a browser token, an authorized administrator must protect the deployment and preview URLs using Cloudflare Access, allow only teammate emails, and configure Worker variables RUMBO_ACCESS_TEAM (team hostname without scheme) and RUMBO_ACCESS_AUD (Access application audience). The Worker validates the signed Access assertion before allowing the fictional demo. The optional server-to-server token remains available for the Vercel proxy. Do not share the deployment URL until the Access policy has been tested.
+
+## ZEUS local · Fase 14
+
+NextYou conserva el motor habitual de Nova y el adaptador ZEUS experimental en Vite. ZEUS se ejecuta como proceso independiente en loopback. Configura `ZEUS_API_KEY` en `.env.local`, excluido de Git, y usa **Nova → ZEUS AI · Experimental**.
+
+- [Informe de la Fase 14](FASE_14_ZEUS_ALPHA.md)
+- [API de ZEUS](ZEUS_API_ALPHA.md)
+- [Guía de despliegue futuro](ZEUS_DESPLIEGUE_FUTURO.md)
+- [Evaluación general de 50 preguntas](ZEUS_EVALUACION_GENERAL_14.md)
+
+La preparación de beta privada con ngrok y Vercel, sus variables y el arranque de ZEUS Control Center están en [ZEUS_BETA_NGROK_VERCEL.md](ZEUS_BETA_NGROK_VERCEL.md).

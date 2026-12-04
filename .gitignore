@@ -5,3 +5,21 @@ dist/
 !.env.example
 .wrangler/
 .dev.vars*
+
+# Datos, credenciales y pesos locales de ZEUS
+.zeus-beta/
+.vercel/
+private/
+models/
+*.gguf
+*.safetensors
+*.ckpt
+*.pth
+*.pt
+
+# Material local ajeno al juego compilado
+/visual-qa/
+/.agents/
+/skills-lock.json
+/*.mpeg
+/manantial-* (1).csv

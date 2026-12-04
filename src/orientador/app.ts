@@ -1,3 +1,4 @@
+import {mountZeus} from './zeusUi.ts';
 import {mountRumbo} from './rumboUi.ts';
 import {accessories,bottoms,defaultAppearance,drawAvatar,shoes,styles} from './appearance.ts';
 import { titleScreen } from './titleScreen.ts';
@@ -20,7 +21,7 @@ import type { Adventure } from './progress.ts';
 import { localRecommendations } from './recommend.ts';
 import './theme.css';
 
-type View='title'|'avatar'|'intro'|'greeting'|'interview'|'analysis'|'profile'|'recommendations'|'career'|'compare'|'journal'|'catalog'|'settings'|'credits'|'demo'|'erase'|'cover'|'nova'|'nickname';
+type View='title'|'avatar'|'intro'|'greeting'|'interview'|'analysis'|'profile'|'recommendations'|'career'|'compare'|'journal'|'catalog'|'settings'|'credits'|'demo'|'erase'|'cover'|'nova'|'nickname'|'zeus';
 const analysisLines=['Organizando tus respuestas','Preparando tu perfil','Explorando caminos profesionales','Preparando tus recomendaciones'];
 const note='Las pensiones son referenciales. Verifícalas directamente con cada institución.';
 const select=(id:string)=>careers.find(c=>c.id===id);
@@ -33,6 +34,7 @@ try{
 }catch{/* Session storage unavailable. */}
 const musicByView:Partial<Record<View,Track>>={title:'nextyouTitle',avatar:'avatar',intro:'world',greeting:'interview',interview:'interview',analysis:'analysis',profile:'results',recommendations:'results',career:'results',compare:'results',catalog:'results'};
 let view:View='title', careerId='', detailReturn:View='catalog';
+let zeusSelected=false;
 let token=0, editing=false, query='';
 let revealInterviewIndex=-1;
 let disposeScene:(()=>void)|undefined;
@@ -80,7 +82,7 @@ function top(){
   const brand=button('NextYou',()=>go('title'),'vq-brand');
   const badge=el('span','N','vq-mark');badge.setAttribute('aria-hidden','true');brand.prepend(badge);
   header.append(brand);
-  if(view!=='title')header.append(group(button('Inicio',()=>go(state.recommendations.length?'recommendations':'title'),'quiet'),button('Mi análisis',()=>go('profile'),'quiet'),button('Ajustes',()=>go('settings'),'quiet'),button('Profesiones',()=>go('catalog'),'quiet'),button('Diario',()=>go('journal'),'quiet')));
+  if(view!=='title')header.append(group(button('Inicio',()=>go(state.recommendations.length?'recommendations':'title'),'quiet'),button('Mi análisis',()=>go('profile'),'quiet'),button('Ajustes',()=>go('settings'),'quiet'),button('Profesiones',()=>go('catalog'),'quiet'),button('Nova',()=>go('zeus'),'quiet'),button('Diario',()=>go('journal'),'quiet')));
   root.append(header);
   if(!savedOk)root.append(el('p','No se pudo guardar en este navegador.','vq-demo'));
   if(demo)root.append(group(el('p','Modo demostración · Datos ficticios','vq-demo'),button('Salir de la demo',leaveDemo,'quiet')));
@@ -449,7 +451,7 @@ function settings(){
   speed.append(selectSpeed);panel.append(speed,status);
   panel.append(el('p','El progreso se guarda en este navegador.'),button('Editar apariencia y apodo',()=>{changingAppearance=true;go('avatar');}));
   page.append(panel);
-  page.append(group(button('Borrar datos de la partida',()=>go('erase')),button('Volver',()=>go('title'))));
+  page.append(group(button('Abrir Nova',()=>go('zeus')),button('Borrar datos de la partida',()=>go('erase')),button('Volver',()=>go('title'))));
 }
 function erase(){
   const page=section('Borrar datos de la partida');
@@ -463,6 +465,27 @@ function credits(){
   page.append(el('p','NextYou · Orientador vocacional RPG V0.1'),el('p','Ilustración pixel art original. Catálogo y perfiles ficticios de los CSV de Manantial. Simulación de Derecho: Mi primer día.'),
     button('Volver',()=>go('title')));
 }
+function zeusConversation(){
+  const page=section('Profesor Nova');
+  const engine=el('select');
+  engine.add(new Option('Motor habitual','default'));
+  engine.add(new Option('ZEUS AI · Experimental','zeus'));
+  engine.value=zeusSelected?'zeus':'default';
+  const field=el('label','Motor de Nova','vq-field');field.append(engine);page.append(field);
+  engine.addEventListener('change',()=>{
+    zeusSelected=engine.value==='zeus';
+    go('zeus',false);
+    root.querySelector<HTMLSelectElement>('main select')?.focus();
+  });
+  if(zeusSelected){
+    disposeScene=mountZeus(page,state.zeus??={profile:[]},id=>{
+      const career=select(id);
+      if(career&&missionRegistry[id])cover(career,'catalog');
+    },save);
+  }else{
+    page.append(button('Continuar orientación',()=>go(state.profile?'recommendations':'interview'),'primary'));
+  }
+}
 function novaConversation(){if(!demo||!state.profile){go('demo');return;}startAnalysis();}
 function demoMenu(){
   const page=section('Modo demostración');
@@ -473,7 +496,7 @@ function demoMenu(){
   }));
   page.append(grid,button('Volver',()=>go('title')));
 }
-const routes:Record<View,()=>void>={title,avatar,intro:interview,greeting:interview,nickname,nova:novaConversation,interview,analysis:renderAnalysis,profile:renderProfile,
+const routes:Record<View,()=>void>={zeus:zeusConversation,title,avatar,intro:interview,greeting:interview,nickname,nova:novaConversation,interview,analysis:renderAnalysis,profile:renderProfile,
   recommendations,career,cover:simulationCover,compare,journal,catalog,settings,credits,demo:demoMenu,erase};
 function render(focus=true){
   disposeScene?.();disposeScene=undefined;

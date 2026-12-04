@@ -1,0 +1,35 @@
+{
+  "criterios": "Recall@k y P@k contra IDs orientativos, denominador k fijo. Reportar aparte abstención sin indicios y relevancia fuera de referencia. Revisar interés, fuerza, preferencia, evidencia y afirmaciones.",
+  "desarrollo": [
+    ["D01",["videos"],["C22","C39"]],
+    ["D02",["preparación de alimentos"],["C35","C15"]],
+    ["D03",["cuidado dental"],["C14"]],
+    ["D04",["enseñanza"],["C23"]],
+    ["D05",["reparación de automóviles"],["C32","C08"]],
+    ["D06",["circuitos"],["C05","C31"]],
+    ["D07",["redes sociales"],["C39","C19"]],
+    ["D08",["programas sociales"],["C24"]]
+  ],
+  "reserva": [
+    ["S01",["salud ocupacional","hacer prevención en el trabajo"],["C12","C11"]],
+    ["S02",["crear identidad visual","ilustración"],["C26","C39"]],
+    ["S03",["asesoría legal","leer casos judiciales"],["C21"]],
+    ["S04",["mejorar procesos","controlar líneas de producción"],["C06","C31"]],
+    ["S05",["auditoría financiera","contabilidad"],["C17","C37"]],
+    ["S06",["diseño de materiales","apoyar con tutoría"],["C23"]],
+    ["S07",["fiscalización ambiental","gestión ambiental"],["C09"]],
+    ["S08",["instrumentación","robótica industrial"],["C31","C05"]],
+    ["S09",["pastelería","negocio de postres"],["C35","C36"]],
+    ["S10",["guiado turístico","practicar idiomas"],["C40","C20"]],
+    ["S11",["supervisar obras","construcción"],["C07","C25"]],
+    ["S12",["trabajo manual de precisión","atención en un consultorio dental"],["C14"]],
+    ["S13",["campañas digitales","diseño de marca"],["C39","C26","C19"]],
+    ["S14",["compras y despacho","organizar un almacén"],["C38","C06"]],
+    ["S15",["administrar servidores","configurar redes"],["C28","C29"]],
+    ["S16",["contar historias","periodismo de campo"],["C22"]],
+    ["S17",["distribución eléctrica","mantenimiento industrial"],["C33","C31","C08"]],
+    ["S18",["pruebas de software","control de calidad de aplicaciones"],["C27","C03"]],
+    ["S19",["no sé qué me interesa"],[]],
+    ["S20",["me llaman la atención muchas cosas"],[]]
+  ]
+}

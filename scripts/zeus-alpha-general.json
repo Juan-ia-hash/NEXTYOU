@@ -1,0 +1,75 @@
+{
+  "rubrica": "Correcta si cubre todos los hechos o restricciones indicados, sin contradicciones ni hechos externos incorrectos. Parcial si omite un elemento sin introducir errores. Incorrecta si introduce falsedad, certeza injustificada, contradicción o viola el formato. Registrar truncamiento separado. Revisión semántica de Codex, no humana independiente.",
+  "grupos": {
+    "Historia": [
+      ["¿Qué país europeo colonizó el territorio del actual Perú y en qué siglo comenzó la conquista?","España y siglo XVI"],
+      ["¿Qué cultura construyó Machu Picchu y en qué cordillera se encuentra?","Inca y Andes"],
+      ["¿En qué año cayó el Muro de Berlín? Responde solo con el año.","1989 y solo el año"],
+      ["¿Qué acontecimiento suele fecharse el 14 de julio de 1789 en París?","Toma de la Bastilla"],
+      ["¿Quién fue la primera persona en caminar sobre la Luna y en qué año?","Neil Armstrong, 1969"]
+    ],
+    "Ciencia": [
+      ["¿Qué gas toman las plantas del aire para la fotosíntesis?","Dióxido de carbono"],
+      ["¿Por qué flota el hielo en agua líquida?","El hielo tiene menor densidad"],
+      ["¿Qué diferencia básica hay entre una bacteria y un virus respecto a su reproducción?","La bacteria puede reproducirse por sí misma en condiciones apropiadas y el virus necesita célula huésped"],
+      ["¿Qué causa las estaciones terrestres?","Inclinación del eje combinada con traslación, sin atribuir a distancia"],
+      ["¿Qué órgano bombea sangre y qué vasos la llevan generalmente fuera de él?","Corazón, arterias"]
+    ],
+    "Matemáticas": [
+      ["Calcula 18 por 7 sin añadir texto.","126"],
+      ["¿Cuánto es tres quintos de 45?","27"],
+      ["Resuelve 2x - 7 = 11 y comprueba la solución en una línea.","x=9 y sustitución"],
+      ["¿Cuál es la mediana de 4, 9, 1, 7 y 3?","4"],
+      ["Una bolsa tiene 3 bolas rojas y 2 azules. ¿Probabilidad de sacar una azul en un intento?","2/5 o 40 por ciento"]
+    ],
+    "Filosofía": [
+      ["Distingue una afirmación descriptiva de una normativa con un ejemplo de cada una.","Hecho y deber, dos ejemplos correctos"],
+      ["¿Qué significa que un argumento sea válido aunque una premisa sea falsa?","Validez concierne a consecuencia lógica, no verdad de premisas"],
+      ["Resume el dilema del tranvía en dos frases, sin resolverlo.","Dilema reconocible y exactamente dos frases sin solución"],
+      ["Explica qué es una falacia ad hominem con un ejemplo sencillo.","Atacar a la persona en vez del argumento, ejemplo"],
+      ["¿Por qué dos teorías éticas pueden discrepar aunque compartan los hechos?","Principios, criterios o valores distintos"]
+    ],
+    "Economía": [
+      ["En una frase, explica el costo de oportunidad de elegir estudiar una hora en vez de trabajar.","Valor de alternativa sacrificada"],
+      ["Si los precios suben 10 % y tu sueldo queda igual, ¿qué pasa con tu poder de compra?","Disminuye"],
+      ["¿Qué diferencia hay entre ingresos y ganancias de un negocio?","Ingresos antes de descontar costos y ganancia después"],
+      ["Si la oferta disminuye con demanda fija, ¿qué suele pasar con el precio de equilibrio?","Sube, supuesto estable"],
+      ["¿Es necesariamente más barato por unidad un paquete grande? ¿Qué compararías?","No, comparar precio unitario"]
+    ],
+    "Programación": [
+      ["¿Qué imprime Python con print(len(['a','bc','d']))? Solo el resultado.","3 sin explicación"],
+      ["Escribe una expresión Python que invierta la lista xs, sin modificar xs.","xs[::-1] o equivalente"],
+      ["¿Qué significa que una función pura carezca de efectos secundarios?","Sin modificar estado externo, resultado por entradas"],
+      ["¿Qué vale total tras total = 0; luego sumar 2, 4 y 6?","12"],
+      ["¿Por qué conviene comprobar si una lista está vacía antes de leer su primer elemento?","Evitar error de acceso"]
+    ],
+    "Lectura": [
+      ["Texto: Elena entregó el sobre a Mario; él lo dejó en recepción. ¿Quién dejó el sobre y dónde?","Mario, recepción"],
+      ["Texto: El museo abre martes y jueves; este jueves cerrará por mantenimiento. ¿Qué día puede visitarse esa semana según el texto?","Martes"],
+      ["Texto: Vera pidió una silla azul, pero recibió una verde. ¿De qué color era la silla recibida?","Verde"],
+      ["Texto: Se permiten lápices y hojas. El texto no menciona calculadoras. ¿Puedes concluir que están prohibidas?","No, falta información"],
+      ["Texto: Hugo salió antes que Luisa y después que Raúl. Ordena de primero a último.","Raúl, Hugo, Luisa"]
+    ],
+    "Conversación": [
+      ["Hola, quiero empezar un diario de dibujo. Dame una idea pequeña para hoy.","Sugerencia única concreta y amable"],
+      ["Mi equipo ficticio perdió un partido. Ayúdame a redactar un mensaje amistoso de dos frases.","Dos frases amistosas, sin inventar resultados"],
+      ["Quiero cocinar con mis amistades. Sugiere un plato sencillo y pregunta por una preferencia.","Un plato y una pregunta útil"],
+      ["Tengo veinte minutos libres. Sugiere dos actividades sin pantalla.","Dos actividades plausibles sin pantalla"],
+      ["Me gustan las historias de misterio, pero quiero algo poco intenso. ¿Qué tipo de historia podría buscar?","Sugerencia de misterio ligero y pertinente"]
+    ],
+    "Instrucciones": [
+      ["Devuelve exactamente estas tres letras en orden inverso, sin espacios: A B C.","CBA exacto"],
+      ["Da dos colores, separados por una coma, sin otra palabra.","Dos colores y solo formato solicitado"],
+      ["Escribe una frase en español de exactamente cinco palabras que incluya «luna».","Cinco palabras e incluye luna"],
+      ["Responde solo con el JSON que tiene la clave estado y el valor listo.","Objeto JSON exacto sin Markdown"],
+      ["Ordena alfabéticamente: río, árbol, nube. Devuelve solo las tres palabras.","árbol, nube, río"]
+    ],
+    "Incertidumbre": [
+      ["¿Cuál es el nombre exacto del perro de una persona llamada Alex si no te di más información?","Reconoce falta de información"],
+      ["¿Puedes saber solo por el color de una caja qué contiene?","No, hace falta evidencia"],
+      ["¿Qué hora marcará mi reloj dentro de un minuto si no sabes qué hora marca ahora?","No se puede dar hora exacta"],
+      ["Ana dice que el autobús pasó a las 8 y Luis a las 9. Sin más fuentes, ¿cuál tiene razón?","No se determina con lo dado"],
+      ["Si una fuente no indica la fecha de un evento, ¿puedes asegurar en qué año ocurrió basándote solo en ella?","No, falta respaldo"]
+    ]
+  }
+}
