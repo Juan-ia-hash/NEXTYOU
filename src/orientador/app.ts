@@ -3,7 +3,6 @@ import {mountRumbo} from './rumboUi.ts';
 import {accessories,bottoms,defaultAppearance,drawAvatar,shoes,styles} from './appearance.ts';
 import { titleScreen } from './titleScreen.ts';
 import { sceneClock } from './sceneClock.ts';
-import { rumboSprite } from './rumboSprite.ts';
 import { dialogueDelay, dialogueSpeeds, setDialogueDelay } from '../game/dialogueUi.ts';
 import { presentDialogue } from './pregameDialogue.ts';
 import type { Track } from '../game/audio.ts';
@@ -13,7 +12,7 @@ import { artwork, careerEmblem, portrait } from './art.ts';
 import { launchMission, missionRegistry } from './bridge.ts';
 import { careers, samples } from './catalog.ts';
 import { button, cost, duration, el, field, group, money, pair, values, gameAudio } from './components.ts';
-import { chapters,chapterLead,questions,profileFrom } from './interview.ts';
+import { profileFrom } from './interview.ts';
 import { subjects } from './model.ts';
 import type { Career } from './model.ts';
 import { blank, eraseAdventure, readAdventure, writeAdventure } from './progress.ts';
@@ -32,11 +31,10 @@ try{
   const sample=sessionStorage.getItem('vocaquest-demo');
   if(sample){state=JSON.parse(sample);demo=true;}
 }catch{/* Session storage unavailable. */}
-const musicByView:Partial<Record<View,Track>>={title:'nextyouTitle',avatar:'avatar',intro:'world',greeting:'interview',interview:'interview',analysis:'analysis',profile:'results',recommendations:'results',career:'results',compare:'results',catalog:'results'};
+const musicByView:Partial<Record<View,Track>>={title:'nextyouTitle',avatar:'avatar',intro:'world',greeting:'interview',nova:'interview',interview:'interview',analysis:'analysis',profile:'results',recommendations:'results',career:'results',compare:'results',catalog:'results'};
 let view:View='title', careerId='', detailReturn:View='catalog';
-let zeusSelected=false;
-let token=0, editing=false, query='';
-let revealInterviewIndex=-1;
+let zeusSelected=true;
+let token=0, query='';
 let disposeScene:(()=>void)|undefined;
 let savedOk=true;
 const existing=document.querySelector<HTMLElement>('#frame')!;
@@ -50,7 +48,6 @@ function save(){
   else {savedOk=writeAdventure(state);if(savedOk)saved=state;}
 }
 function go(next:View,focus=true){
-  if(next!=='interview')revealInterviewIndex=-1;
   if(view!==next||next==='title'){const track=musicByView[next]??(view==='title'?'silence':undefined);if(track)gameAudio.track=track;if(next==='recommendations'&&view!=='compare'&&view!=='career')gameAudio.play('unlock');}
   view=next;
   root.dataset.view=next;
@@ -61,12 +58,12 @@ function phase(next:Adventure['phase']){
 }
 function newAdventure(){
   if(saved&&!window.confirm('¿Quieres reemplazar tu perfil de orientación? Las historias guardadas se conservan.'))return;
-  state=blank();pendingCareer=undefined;editing=false;demo=false;
+  state=blank();pendingCareer=undefined;demo=false;
   try{sessionStorage.removeItem('vocaquest-demo');}catch{/* Optional session save. */}
   go('nickname');
 }
 function leaveDemo(){
-  demo=false;state=saved??blank();editing=false;
+  demo=false;state=saved??blank();
   try{sessionStorage.removeItem('vocaquest-demo');}catch{/* Optional session save. */}
   go('title');
 }
@@ -82,7 +79,7 @@ function top(){
   const brand=button('NextYou',()=>go('title'),'vq-brand');
   const badge=el('span','N','vq-mark');badge.setAttribute('aria-hidden','true');brand.prepend(badge);
   header.append(brand);
-  if(view!=='title')header.append(group(button('Inicio',()=>go(state.recommendations.length?'recommendations':'title'),'quiet'),button('Mi análisis',()=>go('profile'),'quiet'),button('Ajustes',()=>go('settings'),'quiet'),button('Profesiones',()=>go('catalog'),'quiet'),button('Nova',()=>go('zeus'),'quiet'),button('Diario',()=>go('journal'),'quiet')));
+  if(view!=='title')header.append(group(button('Inicio',()=>go(state.recommendations.length?'recommendations':'title'),'quiet'),button(state.zeusInterviewId?'Mi conversación':'Mi análisis',()=>go(state.zeusInterviewId?'nova':'profile'),'quiet'),button('Ajustes',()=>go('settings'),'quiet'),button('Profesiones',()=>go('catalog'),'quiet'),button('Nova',()=>go('zeus'),'quiet'),button('Diario',()=>go('journal'),'quiet')));
   root.append(header);
   if(!savedOk)root.append(el('p','No se pudo guardar en este navegador.','vq-demo'));
   if(demo)root.append(group(el('p','Modo demostración · Datos ficticios','vq-demo'),button('Salir de la demo',leaveDemo,'quiet')));
@@ -154,7 +151,7 @@ function nickname(){
     state.draft.alias=state.draft.alias.trim();
     if(!state.draft.alias){name.querySelector('input')?.focus();return;}
     if(pendingCareer){phase('avatar');return;}
-    phase('interview');
+    phase('nova');
   };
   name.querySelector('input')?.addEventListener('keydown',event=>{if(event.key==='Enter')confirm();});
   const stage=el('div','','nova-intro-stage');
@@ -165,102 +162,6 @@ function nickname(){
   dialog.append(el('strong','Profesor Nova','next-nameplate'),line,skip,name);
   page.append(stage,dialog,group(button('Continuar',confirm,'primary'),button('Volver',()=>go('title'))));
   disposeScene=presentDialogue(dialog,line,'¡Bienvenido a Ciudad Horizonte! Aquí podrás explorar distintas profesiones. ¿Qué apodo usarás en tu aventura?',skip,confirm);
-}
-function answer(key:string,value:string|string[]|undefined){
-  if(value===undefined)delete state.draft.answers[key];
-  else state.draft.answers[key]=value;
-  save();
-}
-function nextQuestion(delta:number){
-  gameAudio.play('confirm');
-  const step=state.draft.step+delta;
-  if(step<0){go('nickname');return;}
-  if(step>=questions.length){state.profile=profileFrom(state.draft);editing=false;startAnalysis();return;}
-  state.draft.step=step;save();go('interview');
-}
-function interview(){
-  if(demo){phase('nova');return;}
-  if(!state.draft.alias){phase('nickname');return;}
-  const index=Math.min(questions.length-1,Math.max(0,state.draft.step||0));
-  const q=questions[index];
-  const a=state.draft.answers;
-  const page=section(chapters[q.chapter],'Capítulo '+(q.chapter+1)+' de '+chapters.length);
-  const meter=el('progress','','next-question-meter');meter.max=questions.length;meter.value=index+1;
-  meter.setAttribute('aria-label','Avance de la entrevista');
-  page.append(meter,el('p','Pregunta '+(index+1)+' de '+questions.length,'muted'));
-  const segue=index===0||questions[index-1].chapter!==q.chapter?chapterLead[q.chapter]+' ':'';
-  const dialog=el('div','','vq-dialog interview-dialog');
-  const guide=rumboSprite();guide.dataset.expression='greeting';
-  const prompt=el('h2');
-  const skip=button('Mostrar pregunta',()=>{},'quiet');
-  dialog.append(group(guide,el('strong','Rumbo','next-nameplate')),prompt,skip);
-  if(segue)dialog.append(el('p',segue));
-  page.append(dialog);
-  disposeScene=presentDialogue(dialog,prompt,q.text,skip,()=>nextQuestion(1),revealInterviewIndex===index);
-  revealInterviewIndex=index;
-  const current=a[q.key];
-  const val=(key:string)=>typeof a[key]==='string'?a[key] as string:'';
-  const altKey=q.key+'-extra';
-  const next=button(index===questions.length-1?'Preparar perfil':'Siguiente',()=>nextQuestion(1),'primary');
-  if(q.kind==='grades'){
-    dialog.append(el('p','Estas calificaciones son datos de tu perfil. Puedes explorar cualquier profesión con cualquier nota.','muted'));
-    const grid=el('div','','vq-skills');
-    for(const subject of subjects){
-      const name='grades-'+subject;
-      const l=el('label','','vq-field');l.append(el('span',subject));
-      const sel=el('select');
-      for(const [value,text] of [['','No lo sé'],['AD','AD · Logro destacado'],['A','A · Logro esperado'],['B','B · En proceso'],['C','C · En inicio']]){
-        const opt=el('option',text);opt.value=value;sel.append(opt);
-      }
-      sel.value=val(name);sel.addEventListener('change',()=>answer(name,sel.value||undefined));
-      l.append(sel);grid.append(l);
-    }
-    dialog.append(grid);
-  }
-  if(q.kind==='text')dialog.append(field('Tu respuesta',val(q.key),v=>answer(q.key,v),'area'));
-  if(q.options){
-    const options=el('div','','vq-options');
-    for(const [optionIndex,option] of q.options.entries()){
-      const b=button(option,()=>{
-        if(q.kind==='multi'){
-          const set=new Set(Array.isArray(a[q.key])?a[q.key]:[]);
-          if(set.has(option))set.delete(option);else set.add(option);
-          answer(q.key,[...set]);b.setAttribute('aria-pressed',String(set.has(option)));
-        }else{
-          answer(q.key,option);
-          if(q.extra==='age'&&option!=='Otra edad'||q.extra==='budget'||q.key==='city'&&option!=='Otra ciudad')answer(altKey,undefined);
-          if(q.extra)go('interview',false);
-          else for(const child of options.querySelectorAll('button'))child.setAttribute('aria-pressed',String(child===b));
-        }
-      });
-      b.setAttribute('aria-pressed',String(Array.isArray(current)?current.includes(option):current===option));
-      const glyph=el('span','','vq-answer-glyph');glyph.dataset.shape=String(optionIndex%4);glyph.setAttribute('aria-hidden','true');b.prepend(glyph);
-      options.append(b);
-    }
-    dialog.append(options);
-  }
-  if(q.extra&&(q.extra!=='age'||current==='Otra edad')){
-    const label=q.extra==='budget'?'O escribe una cantidad en soles':q.extra==='age'?'Escribe tu edad':q.key==='city'?'O escribe solo el nombre de tu ciudad':'Otro tema';
-    const input=field(label,val(altKey),v=>{
-      const value=q.extra==='age'||q.extra==='budget'?(/^\d{1,7}$/.test(v)?v:''):v;
-      answer(altKey,value||undefined);
-      if(v.trim()&&(q.key==='city'||q.key==='budget')){
-        delete a[q.key];save();
-        for(const option of dialog.querySelectorAll('.vq-options button'))option.setAttribute('aria-pressed','false');
-      }
-    },q.extra==='budget'||q.extra==='age'?'number':'text',80);
-    dialog.append(input);
-  }
-  const actions=group(button('Anterior',()=>nextQuestion(-1)));
-  actions.append(button('Omitir',()=>{
-    delete a[q.key];delete a[altKey];
-    if(q.kind==='grades')for(const subject of subjects)delete a['grades-'+subject];
-    save();nextQuestion(1);
-  },'quiet'));
-  if(editing)actions.append(button('Guardar y volver a la ficha',()=>{
-    state.profile=profileFrom(state.draft);editing=false;startAnalysis();
-  }));
-  actions.append(next);dialog.append(actions);
 }
 function startAnalysis(){
   if(!state.profile)return;
@@ -296,12 +197,13 @@ function renderProfile(){
   subjects.forEach(s=>grades.append(pair(s,p[('nota_'+s) as keyof typeof p] as string??'Sin datos')));
   const grid=el('div','','vq-profile');grid.append(hero,info,grades);
   const actions=group();
-  if(!demo)actions.append(button('Editar respuestas',()=>{editing=true;state.draft.step=0;for(const key of Object.keys(state.draft.answers))if(key.startsWith('chat-'))delete state.draft.answers[key];state.localChat=[];phase('interview');}));
+  if(!demo)actions.append(button('Conversar con Nova',()=>phase('nova')));
   if(demo)actions.append(button('Explorar recomendaciones',()=>phase('recommendations'),'primary'));
   else actions.append(button('Ver recomendaciones',()=>state.recommendations.length?phase('recommendations'):startAndOpen(),'primary'));
   page.append(grid,actions);
 }
 async function startAndOpen(){
+  if(!demo){phase('nova');return;}
   const current=state;
   const result=await localRecommendations.recommend(profile(),careers);
   if(state!==current)return;
@@ -343,12 +245,12 @@ function careerCard(c:Career,from:View,reason?:string){
 function recommendations(){
   const page=section('Tres caminos por explorar');
   page.append(el('p','Hola, '+profile().apodo+'. Explora tus recomendaciones o compara cualquier otra profesión.'));
-  if(!demo)page.append(el('p','Sugerencias calculadas en este dispositivo a partir de tus respuestas y el catálogo.'));
+  if(!demo)page.append(el('p',state.zeusRecommended?'Nova seleccionó estas posibilidades a partir de tu conversación con ZEUS y el catálogo.':'Sugerencias calculadas en este dispositivo a partir de tus respuestas y el catálogo.'));
   page.append(el('p','La afinidad y la pensión referencial se revisan por separado.','muted'));
   const grid=el('div','','vq-cards');
   for(const r of state.recommendations){const c=select(r.careerId);if(c)grid.append(careerCard(c,'recommendations',r.reason));}
   const available=state.recommendations.find(r=>missionRegistry[r.careerId])?.careerId??Object.keys(missionRegistry)[0];
-  page.append(grid,el('p','Misión disponible: '+(select(available)?.nombre??'Derecho'),'muted'),group(button('Ver ficha vocacional',()=>go('profile')),button('Comparar profesiones',()=>go('compare')),
+  page.append(grid,el('p','Misión disponible: '+(select(available)?.nombre??'Derecho'),'muted'),group(button(state.zeusInterviewId?'Volver a Nova':'Ver ficha vocacional',()=>go(state.zeusInterviewId?'nova':'profile')),button('Comparar profesiones',()=>go('compare')),
     button('Explorar todas',()=>go('catalog')),button('Comenzar mi aventura profesional',()=>launch(available),'primary')));
 }
 const careerRows=(c:Career)=>[
@@ -466,6 +368,7 @@ function credits(){
     button('Volver',()=>go('title')));
 }
 function zeusConversation(){
+  if(!demo&&state.zeusInterviewId){novaConversation();return;}
   const page=section('Profesor Nova');
   const engine=el('select');
   engine.add(new Option('Motor habitual','default'));
@@ -486,7 +389,31 @@ function zeusConversation(){
     page.append(button('Continuar orientación',()=>go(state.profile?'recommendations':'interview'),'primary'));
   }
 }
-function novaConversation(){if(!demo||!state.profile){go('demo');return;}startAnalysis();}
+function novaConversation(){
+  if(demo){if(state.profile)startAnalysis();else go('demo');return;}
+  if(!state.draft.alias){phase('nickname');return;}
+  const page=section('Conversa con Nova');
+  const current=state;
+  const id=state.zeusInterviewId??=crypto.randomUUID();
+  state.phase='nova';save();
+  disposeScene=mountZeus(page,state.zeus??={profile:[]},careerId=>{
+    const career=select(careerId);if(career)cover(career,'catalog');
+  },save,{
+    id,explore:()=>go('catalog'),
+    complete:options=>{
+      if(state!==current)return;
+      const recommendations=options.map(row=>({
+        careerId:row.id,reason:'Podrías explorar '+row.activity+' a partir de '+row.fact+'.'
+      }));
+      if(recommendations.length!==3||new Set(recommendations.map(row=>row.careerId)).size!==3||
+        recommendations.some(row=>!select(row.careerId)||!missionRegistry[row.careerId]))return;
+      state.recommendations=recommendations;
+      state.zeusRecommended=true;
+      state.rumbo={messages:[]};
+      phase('recommendations');
+    }
+  });
+}
 function demoMenu(){
   const page=section('Modo demostración');
   page.append(el('p','Elige un perfil ficticio oficial para probar las recomendaciones y conversar con Rumbo.'));
@@ -496,13 +423,13 @@ function demoMenu(){
   }));
   page.append(grid,button('Volver',()=>go('title')));
 }
-const routes:Record<View,()=>void>={zeus:zeusConversation,title,avatar,intro:interview,greeting:interview,nickname,nova:novaConversation,interview,analysis:renderAnalysis,profile:renderProfile,
+const routes:Record<View,()=>void>={zeus:zeusConversation,title,avatar,intro:novaConversation,greeting:novaConversation,nickname,nova:novaConversation,interview:novaConversation,analysis:renderAnalysis,profile:renderProfile,
   recommendations,career,cover:simulationCover,compare,journal,catalog,settings,credits,demo:demoMenu,erase};
 function render(focus=true){
   disposeScene?.();disposeScene=undefined;
   root.replaceChildren();if(view!=='title')top();routes[view]();
   const main=root.querySelector('main');
-  if(main&&['recommendations','compare','catalog','career','cover'].includes(view)){
+  if(main&&!state.zeusInterviewId&&['recommendations','compare','catalog','career','cover'].includes(view)){
     mountRumbo(main,profile(),state.recommendations,careers,state.rumbo??={messages:[]},demo,save);
   }
   if(focus){

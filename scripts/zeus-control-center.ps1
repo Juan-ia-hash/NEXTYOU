@@ -2,7 +2,8 @@ param(
   [string]$ZeusRoot = (Join-Path (Split-Path $PSScriptRoot -Parent) '..\AsistenteIA - copia\ZEUS-LLM'),
   [switch]$AllowExternal,
   [switch]$CheckOnly,
-  [switch]$WindowTest
+  [switch]$WindowTest,
+  [ValidateSet('Start','Stop')][string]$LocalLifecycleTest
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -73,9 +74,9 @@ Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 $form=New-Object Windows.Forms.Form
 $form.Text='ZEUS Control Center'
-$form.ClientSize=New-Object Drawing.Size(640,345)
+$form.ClientSize=New-Object Drawing.Size(640,410)
 $form.StartPosition='CenterScreen'
-$form.MinimumSize=New-Object Drawing.Size(650,380)
+$form.MinimumSize=New-Object Drawing.Size(650,450)
 $layout=New-Object Windows.Forms.FlowLayoutPanel
 $layout.Dock='Fill'; $layout.Padding=New-Object Windows.Forms.Padding(20); $layout.FlowDirection='TopDown'; $layout.WrapContents=$false
 $form.Controls.Add($layout)
@@ -86,7 +87,7 @@ $status=New-Object Windows.Forms.Label
 $status.Size=New-Object Drawing.Size(590,120)
 $layout.Controls.Add($status)
 $actions=New-Object Windows.Forms.FlowLayoutPanel
-$actions.Size=New-Object Drawing.Size(595,80)
+$actions.Size=New-Object Drawing.Size(595,120)
 $layout.Controls.Add($actions)
 $feedback=New-Object Windows.Forms.Label
 $feedback.Size=New-Object Drawing.Size(590,45)
@@ -100,19 +101,19 @@ function Add-Button([string]$Text,[scriptblock]$Action) {
   })
   $actions.Controls.Add($button)
 }
-function New-Managed([string]$Name,[string]$File,[string[]]$Arguments,[string]$Directory){
+function New-Managed([string]$Name,[string]$Executable,[string[]]$Arguments,[string]$ServiceDirectory){
   Invoke-ZeusProcessRegistry $processDirectory {
     if(Get-OwnedZeusProcess $processDirectory $Name){throw "$Name ya se inició desde el centro de control."}
-    $entry=Start-Process -FilePath $File -ArgumentList $Arguments -WorkingDirectory $Directory -WindowStyle Hidden -PassThru
+    $entry=Start-Process -FilePath $Executable -ArgumentList $Arguments -WorkingDirectory $ServiceDirectory -WindowStyle Hidden -PassThru
     try{
-      $identity=Get-ZeusProcessIdentity $entry
+      $identity=Get-ZeusProcessIdentity $entry -WaitForStartup
       if(!$identity){throw "$Name terminó antes de poder registrar su identidad."}
       $expected=switch($Name){
         'ZEUS' {'phase8_web\.py.+--phase9'}
         'Puerta' {'server[/\\]zeus-gateway\.js'}
         'ngrok' {'http\s+"?http://127\.0\.0\.1:8790"?\s+--inspect=false'}
       }
-      if($identity.command -notmatch $expected){throw 'El proceso iniciado no coincide con el servicio solicitado.'}
+      if($identity.command -notmatch $expected -or ($Name -ne 'ngrok' -and $identity.executable -ine $Executable)){throw 'El proceso iniciado no coincide con el servicio solicitado.'}
       Save-ZeusProcessRecord $processDirectory $Name $identity
     }catch{
       if(!$entry.HasExited){$entry.Kill($true)}
@@ -155,25 +156,67 @@ function Refresh-Panel {
   $tunnelStatus=if($state.Tunnel){$state.Tunnel}else{'Sin túnel confirmado'}
   $status.Text="ZEUS: $zeusStatus  $($state.Zeus.version)`r`nModelo cargado: $($state.Zeus.model)`r`nPuerta de enlace: $gatewayStatus   |   ngrok: $tunnelStatus`r`nRAM: $($state.Ram ?? 'No disponible')   |   VRAM: $(if($state.Vram){$state.Vram+' MiB'}else{'No disponible'})"
 }
-Add-Button 'Iniciar ZEUS' {
+function Start-ZeusService {
   if(Get-LocalJson 'http://127.0.0.1:8789/api/platform'){throw 'ZEUS ya está disponible. Solo se detienen procesos registrados por este centro.'}
+  $pythonConfig=Join-Path $zeus '.venv-qlora\pyvenv.cfg'
+  $pythonHome=Get-Content -LiteralPath $pythonConfig | Where-Object {$_ -match '^home\s*='} | Select-Object -First 1
+  if(!$pythonHome -or !(Test-Path -LiteralPath (Join-Path (($pythonHome -split '=',2)[1].Trim()) 'python.exe') -PathType Leaf)){
+    throw 'El Python base del entorno virtual de ZEUS ya no está disponible. Repara la referencia en pyvenv.cfg antes de iniciar ZEUS.'
+  }
   $keys=Join-Path $zeus 'private\zeus-api.keys'
   if(!(Test-Path -LiteralPath $keys)){throw 'Falta el archivo local de hashes de ZEUS.'}
-  New-Managed 'ZEUS' $python @('-B','scripts\phase8_web.py','--phase9','--api-keys','private\zeus-api.keys','--nextyou-catalog',('"' + $catalog + '"')) $zeus
+  $serverScript=Join-Path $zeus 'scripts\phase8_web.py'
+  New-Managed 'ZEUS' $python @('-B',('"' + $serverScript + '"'),'--phase9','--api-keys',('"' + $keys + '"'),'--nextyou-catalog',('"' + $catalog + '"')) $zeus
 }
+Add-Button 'Iniciar ZEUS' {Start-ZeusService}
 Add-Button 'Detener ZEUS' {Stop-Managed 'ZEUS'}
-Add-Button 'Iniciar puerta' {New-Managed 'Puerta' $node @('--env-file=.env.local','server/zeus-gateway.js') $root}
+function Start-GatewayService {
+  $gatewayScript=Join-Path $root 'server\zeus-gateway.js'
+  $localEnv=Join-Path $root '.env.local'
+  New-Managed 'Puerta' $node @(('--env-file="'+$localEnv+'"'),('"'+$gatewayScript+'"')) $root
+}
+Add-Button 'Iniciar puerta' {Start-GatewayService}
 Add-Button 'Detener puerta' {Stop-Managed 'Puerta'}
-Add-Button 'Iniciar ngrok' {
-  if(!$AllowExternal){throw 'La apertura externa está bloqueada. Requiere autorización y el indicador -AllowExternal.'}
+function Start-NgrokService {
+  if(!$AllowExternal){throw 'Abre el centro desde el acceso directo para activar ngrok.'}
   if(!(Get-ProcessStatus).Gateway){throw 'Primero inicia la puerta de enlace local.'}
-  if((Get-ProcessStatus).Tunnel){throw 'Ya hay un túnel HTTPS a la puerta local.'}
-  $answer=[Windows.Forms.MessageBox]::Show('¿Abrir ahora la puerta de enlace autenticada a través de ngrok?','Conexión externa','YesNo','Warning')
-  if($answer -ne 'Yes'){return}
+  if((Get-ProcessStatus).Tunnel){return}
   $ngrok=(Get-Command ngrok.exe).Source
   New-Managed 'ngrok' $ngrok @('http','http://127.0.0.1:8790','--inspect=false') $root
 }
+function Wait-LocalReady([string]$Service){
+  for($attempt=0;$attempt -lt 30;$attempt++){
+    $snapshot=Get-ProcessStatus
+    if(($Service -eq 'ZEUS' -and $snapshot.Zeus) -or ($Service -eq 'Puerta' -and $snapshot.Gateway) -or ($Service -eq 'ngrok' -and $snapshot.Tunnel)){return}
+    Start-Sleep -Milliseconds 350
+  }
+  throw "$Service no confirmó su conexión."
+}
+function Start-AllServices {
+  if(!$AllowExternal){throw 'Abre el centro desde el acceso directo para iniciar todo.'}
+  $form.UseWaitCursor=$true
+  try {
+    $snapshot=Get-ProcessStatus
+    if(!$snapshot.Zeus){Start-ZeusService}
+    Wait-LocalReady 'ZEUS'
+    if(!$snapshot.Gateway){Start-GatewayService}
+    Wait-LocalReady 'Puerta'
+    Start-NgrokService
+    Wait-LocalReady 'ngrok'
+    $feedback.Text='ZEUS, Gateway y ngrok conectados. Nova puede recibir mensajes.'
+  }finally{$form.UseWaitCursor=$false}
+}
+function Stop-AllServices {
+  foreach($service in @('ngrok','Puerta','ZEUS')){
+    if(Get-OwnedZeusProcess $processDirectory $service){Stop-Managed $service}
+  }
+}
+Add-Button 'Iniciar ngrok' {
+  if([Windows.Forms.MessageBox]::Show('¿Abrir la conexión de NextYou mediante ngrok?','Conexión externa','YesNo','Warning') -eq 'Yes'){Start-NgrokService}
+}
 Add-Button 'Detener ngrok' {Stop-Managed 'ngrok'}
+Add-Button 'Iniciar todo' {Start-AllServices}
+Add-Button 'Detener todo' {Stop-AllServices}
 $startup=New-Object Windows.Forms.CheckBox
 $startup.AutoSize=$true
 $startup.Text='Abrir el centro de control al iniciar Windows'
@@ -195,11 +238,33 @@ $timer.Add_Tick({try{Refresh-Panel}catch{$feedback.Text=$_.Exception.Message}})
 $form.Add_Shown({
   Refresh-Panel
   if($WindowTest){
-    if($actions.Controls.Count -ne 6 -or !$startup -or !$status.Text.Contains('ZEUS:')){throw 'Controles incompletos.'}
+    if($actions.Controls.Count -ne 8 -or !$startup -or !$status.Text.Contains('ZEUS:')){throw 'Controles incompletos.'}
     $form.DialogResult=[Windows.Forms.DialogResult]::OK
     $form.Close()
   } else {$timer.Start()}
 })
+if($LocalLifecycleTest){
+  if(Get-Process ngrok -ErrorAction SilentlyContinue){throw 'La prueba requiere ngrok apagado.'}
+  if($LocalLifecycleTest -eq 'Start'){
+    Start-ZeusService
+    Start-GatewayService
+    $ready=$false
+    for($attempt=0;$attempt -lt 20;$attempt++){
+      $snapshot=Get-ProcessStatus
+      if($snapshot.Zeus -and $snapshot.Gateway){$ready=$true;break}
+      Start-Sleep -Milliseconds 250
+    }
+    if(!$ready){throw 'Los servicios locales no quedaron disponibles.'}
+    'ZEUS y Gateway iniciados y detectados por HTTP en loopback.'
+  }else{
+    foreach($service in @('Puerta','ZEUS')){Stop-Managed $service}
+    $snapshot=Get-ProcessStatus
+    if($snapshot.Zeus -or $snapshot.Gateway){throw 'Un servicio local sigue disponible.'}
+    'ZEUS y Gateway recuperados del registro y detenidos desde otro proceso del centro.'
+  }
+  $form.Dispose()
+  return
+}
 $result=$form.ShowDialog()
 $timer.Stop();$timer.Dispose();$form.Dispose()
 if($WindowTest){if($result -ne 'OK'){throw 'No se verificó la ventana.'}; 'Ventana verificada sin iniciar servicios.'}

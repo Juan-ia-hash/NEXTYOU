@@ -112,7 +112,7 @@ export async function handleZeus(req,res,env=process.env,fetchZeus=fetch,verifie
     let facts=[],content,sessionId;
     if(recommend){
       if(!Array.isArray(profile)||profile.length>categories.length||!profile.every(
-        row=>categories.includes(row?.category)&&typeof row.value==='string'&&row.value.trim()&&row.value.length<=100
+        row=>categories.includes(row?.category)&&typeof row.value==='string'&&row.value.trim()&&row.value.length<=160
       )||new Set(profile.map(row=>row.category)).size!==profile.length)return fail(400);
       facts=profile.map(({category,value})=>category+': '+value.trim());
       if(facts.length<2)return fail(422,'Confirma al menos dos datos antes de pedir recomendaciones.');

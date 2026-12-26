@@ -3,12 +3,21 @@ function Get-ZeusProcessRecordPath([string]$Directory,[string]$Name){
   Join-Path $Directory ($Name+'.json')
 }
 
-function Get-ZeusProcessIdentity([Diagnostics.Process]$Process){
+function Get-ZeusProcessIdentity([Diagnostics.Process]$Process,[switch]$WaitForStartup){
   $Process.Refresh()
   if($Process.HasExited){return $null}
   $started=$Process.StartTime.ToUniversalTime().Ticks.ToString()
-  $details=Get-CimInstance Win32_Process -Filter "ProcessId=$($Process.Id)" -ErrorAction Stop
-  if(!$details.ExecutablePath -or !$details.CommandLine){throw 'Windows no devolvió una identidad verificable para el proceso.'}
+  $startupTimer=[Diagnostics.Stopwatch]::StartNew()
+  do {
+    $Process.Refresh()
+    if($Process.HasExited){return $null}
+    $details=Get-CimInstance Win32_Process -Filter "ProcessId=$($Process.Id)" -ErrorAction Stop
+    if($details.ExecutablePath -and $details.CommandLine){break}
+    if(!$WaitForStartup -or $startupTimer.ElapsedMilliseconds -ge 5000){
+      throw 'Windows no devolvió la ruta y el comando necesarios para verificar el proceso.'
+    }
+    Start-Sleep -Milliseconds 150
+  } while($true)
   $Process.Refresh()
   if($Process.HasExited -or $Process.StartTime.ToUniversalTime().Ticks.ToString() -ne $started){return $null}
   $sid=(Invoke-CimMethod -InputObject $details -MethodName GetOwnerSid -ErrorAction Stop).Sid
@@ -51,10 +60,10 @@ function Get-OwnedZeusProcess([string]$Directory,[string]$Name){
   return $process
 }
 
-function Invoke-ZeusProcessRegistry([string]$Directory,[scriptblock]$Action){
-  [void][IO.Directory]::CreateDirectory($Directory)
-  $file=Join-Path $Directory 'registry.lock'
-  try{$handle=[IO.File]::Open($file,'OpenOrCreate','ReadWrite','None')}
+function Invoke-ZeusProcessRegistry([string]$RegistryDirectory,[scriptblock]$RegistryAction){
+  [void][IO.Directory]::CreateDirectory($RegistryDirectory)
+  $registryLockPath=Join-Path $RegistryDirectory 'registry.lock'
+  try{$registryHandle=[IO.File]::Open($registryLockPath,'OpenOrCreate','ReadWrite','None')}
   catch [IO.IOException]{throw 'Otro centro de control está cambiando los servicios. Intenta de nuevo.'}
-  try{& $Action}finally{$handle.Dispose()}
+  try{& $RegistryAction}finally{$registryHandle.Dispose()}
 }

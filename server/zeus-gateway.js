@@ -51,8 +51,11 @@ export function createGateway(env=process.env,fetchZeus=fetch,now=Date.now,budge
     }
     const owned=leases.get(owner)??new Map();
     leases.set(owner,owned);
-    if(scoped&&generating&&!owned.has(body.session)&&owned.size>=3)
-      return reject(res,429,'Este cupo alcanzó el máximo de tres sesiones activas.');
+    if(scoped&&generating&&!owned.has(body.session)&&owned.size>=3){
+      const [oldest]=[...owned].reduce((earliest,lease)=>lease[1]<earliest[1]?lease:earliest);
+      return json(res,429,{error:'Alcanzaste el máximo de tres sesiones activas.',
+        code:'SESSION_LIMIT',oldestSession:oldest},{'Retry-After':'5'});
+    }
     if(generating){
       const retry=budget.reserve();
       if(retry)return json(res,429,{error:'Se agotó el límite diario de ZEUS.',retryAfter:retry},{'Retry-After':String(retry)});

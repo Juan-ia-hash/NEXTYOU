@@ -154,7 +154,15 @@ try{
   hold=false;release();
   await text(opened);
   for(let i=0;i<2;i++)await text(await call({...turn,session:randomUUID()},a));
-  assert.equal((await call({...turn,session:randomUUID()},a)).status,429);
+  const nextSession={...turn,session:randomUUID()};
+  const blocked=await call(nextSession,a);
+  assert.equal(blocked.status,429);
+  const limit=await blocked.json();
+  assert.equal(limit.code,'SESSION_LIMIT');
+  assert.equal((await call({action:'delete',session:limit.oldestSession},b)).status,200);
+  assert.equal((await call(nextSession,a)).status,429);
+  assert.equal((await call({action:'delete',session:limit.oldestSession},a)).status,200);
+  await text(await call(nextSession,a));
   for(let i=0;i<8;i++)await call({mode:'forbidden'},a);
   assert.equal((await call({mode:'forbidden'},a)).status,429);
   now+=60000;
