@@ -5,11 +5,20 @@ import {portrait} from './art.ts';
 type Fact={category:string;value:string};
 type Entry=Fact&{state:'confirmed'|'corrected'|'skipped'};
 type OptionRow={id:string;name:string;description:string;fact:string;activity:string;subjects:string[]};
-export type ZeusMemory={profile:Entry[];interview?:string;interviewScoped?:boolean;general?:string;touched?:number;turns?:{answer:string;question:string}[];sufficient?:boolean};
+export type ZeusMemory={profile:Entry[];interview?:string;interviewScoped?:boolean;general?:string;touched?:number;turns?:{answer:string;question:string}[];sufficient?:boolean;attempts?:Record<string,number>};
 const categories=['Intereses','Gustos','Habilidades','Experiencias','Valores','Aspiraciones','Preferencias','Actividades','Dificultades','Estudios'];
 
 type GuidedInterview={id:string;complete:(options:OptionRow[])=>void;explore:()=>void};
-const topics=['Intereses','Habilidades','Actividades','Valores','Aspiraciones','Preferencias'];
+const topics=['Intereses','Habilidades','Aspiraciones','Preferencias','Actividades','Valores'];
+const questions:Record<string,string>={
+  Intereses:'¿Qué temas o actividades despiertan tu curiosidad?',
+  Habilidades:'¿Qué se te da bien o qué habilidades disfrutas utilizar?',
+  Aspiraciones:'¿Qué te gustaría lograr con tu futuro trabajo?',
+  Preferencias:'¿Cómo te imaginas un día de trabajo que disfrutarías?',
+  Actividades:'¿Qué actividad concreta te gustaría probar?',
+  Valores:'¿Qué es lo más importante para ti al elegir una profesión?'
+};
+const vague=(text:string)=>/^(?:no se|no lo se|ni idea|no tengo idea|no estoy seguro(?:a)?|si|no|quizas|tal vez|depende|ok|bien|nada|todo|no se que decir)[.!?¿¡\s]*$/.test(text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim());
 export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:string)=>void,save:()=>void,guided?:GuidedInterview){
   let memory=localMemory,betaStorage:string|undefined,accessChecked=false;
   const panel=el('section','','vq-panel next-nova'+(guided?' nova-chat':''));
@@ -38,8 +47,8 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
   let active:AbortController|undefined,ready=false,catalogReady=false;
   let blockedSession:string|undefined;
   const confirmed=()=>memory.profile.filter(row=>row.state!=='skipped').map(({category,value})=>({category,value}));
-  const sufficientFacts=(facts:Fact[])=>facts.length>=3 && facts.some(f=>f.category==='Intereses') && facts.some(f=>f.category==='Habilidades'||f.category==='Aspiraciones'); const enough=()=>sufficientFacts(confirmed());
-  const pendingTopic=()=>topics.find(t=>!memory.profile.some(f=>f.category===t))??topics.find(t=>!confirmed().some(f=>f.category===t))??topics[(memory.turns?.length??0)%topics.length];
+  const sufficientFacts=(facts:Fact[])=>facts.length>=3 && facts.some(f=>f.category==='Intereses') && facts.some(f=>f.category==='Habilidades') && facts.some(f=>f.category==='Aspiraciones'||f.category==='Preferencias'); const enough=()=>sufficientFacts(confirmed());
+  const pendingTopic=()=>topics.find(t=>!memory.profile.some(f=>f.category===t));
   function update(){
     const interview=mode.value==='nextyou_interview';
     fields.hidden=!!guided||!interview||!accessChecked;skip.hidden=!interview;recommend.hidden=!interview;results.hidden=!interview||!accessChecked;
@@ -49,15 +58,15 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
     skip.disabled=!ready||!!active;
     recommend.disabled=!ready||!catalogReady||!!active||confirmed().length<2;
     if(guided){
-      category.value=pendingTopic();
-      const finished=!!memory.sufficient&&enough();
+      category.value=pendingTopic()??topics[0];
+      const finished=(!!memory.sufficient&&enough())||!pendingTopic();
       send.disabled||=finished;
       skip.disabled||=finished;
       message.disabled||=finished;
-      message.placeholder=finished?'Tu perfil está listo.':'Escribe tu respuesta…';
+      message.placeholder=finished?(enough()?'Tu perfil está listo.':'Puedes reiniciar o explorar todas las simulaciones.'):'Escribe tu respuesta…';
     }
     stop.disabled=!active;
-    if(guided){stop.hidden=!active;send.hidden=!!active;retry.hidden=ready;recommend.hidden=!memory.sufficient||!enough();skip.hidden=!ready||!!memory.sufficient;}
+    if(guided){stop.hidden=!active;send.hidden=!!active;retry.hidden=ready;recommend.hidden=!memory.sufficient||!enough();skip.hidden=!ready||!!memory.sufficient||!pendingTopic();}
         profile.replaceChildren(...categories.map(name=>{
       const fact=memory.profile.find(row=>row.category===name);
       const value=fact?.state==='skipped'?'Omitido':fact?.value??'Sin confirmar';
@@ -78,7 +87,7 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
           try{const stored=JSON.parse(sessionStorage.getItem(key)??'null');if(Array.isArray(stored?.profile))memory=stored;}catch{/* Almacenamiento opcional. */}
           history.replaceChildren();results.replaceChildren();reply.replaceChildren();message.value='';
           betaStorage=key;
-          if(guided)restoreHistory();
+          if(guided){memory.sufficient=enough();restoreHistory();}
         }
       }
       accessChecked=true;
@@ -96,7 +105,7 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
     const raw=message.value.trim();
     const text=action==='skip'?'Prefiero omitir este tema: '+category.value+'. Continúa con otro tema.':raw;
     const interview=mode.value==='nextyou_interview';
-    if(guided&&action!=='recommend'&&memory.sufficient&&enough())return;
+    if(guided&&action!=='recommend'&&((memory.sufficient&&enough())||!pendingTopic()))return;
     const saving=action==='skip'||(interview&&(!!guided||confirmFact.checked));
     if(action==='send'&&(!text||(saving&&text.length>(guided?160:100)))){
       status.textContent=text?'Resume tu respuesta para Nova.':'Escribe un mensaje para Nova.';return;
@@ -113,9 +122,9 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
     const next:Entry={category:category.value,value:action==='skip'?'':raw,state:action==='skip'?'skipped':previous?.value?'corrected':'confirmed'};
     const context=existing?undefined:interview?confirmed().filter(f=>!saving||f.category!==category.value)
       .map(f=>f.category+': '+f.value.replace(/\s+/g,' ')).join('\n'):'Sin datos del perfil para este modo.';
-    const following=guided?topics.find(t=>t!==category.value&&!memory.profile.some(f=>f.category===t))??topics.find(t=>t!==category.value&&!confirmed().some(f=>f.category===t))??category.value:undefined;
-    const canFinish=action==='send'&&sufficientFacts([...confirmed().filter(f=>f.category!==category.value),next]); const conversationalText=guided&&!recommendAction
-      ? 'Tema '+category.value+'. Respuesta: '+JSON.stringify(text)+'. Evalúa su utilidad vocacional sin inventar datos. '+(action==='skip'?'Acepta la omisión, pregunta por '+following+' y termina [CONTINUAR].':'Si es vaga, pregunta sobre el mismo tema y termina [ACLARAR]. Si aporta datos, pregunta sobre '+following+' y termina [CONTINUAR]. '+(canFinish?'Si el perfil ya permite orientar según intereses, habilidades y aspiraciones, agradece y termina [LISTO].':'Aún faltan datos mínimos; no cierres.'))
+
+    const attempts=(memory.attempts?.[category.value]??0)+1; const hasDetail=action==='send'&&!vague(raw)&&/[\p{L}\p{N}]/u.test(raw); const conversationalText=guided&&!recommendAction
+      ? 'Entrevista vocacional. Área actual: '+category.value+'. Respuesta literal del jugador: '+JSON.stringify(text)+'. Reconoce lo que dijo en una frase natural de máximo 18 palabras. No hagas preguntas, no sugieras carreras, no atribuyas habilidades no declaradas. Finaliza con [CONTINUAR] si aporta información concreta o [ACLARAR] si es ambigua.'
             : saving&&previous?.value&&action==='send'?'Corrijo mi dato de '+category.value+': '+text:text;
     const body=recommendAction?{mode:'nextyou_recommend',profile:confirmed()}:
       {mode:mode.value,session,context,text:conversationalText};
@@ -153,20 +162,26 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
         let output='';
         const finish=await readZeusStream(response.body,part=>{
           output+=part;
-          reply.textContent=guided?output.replace(/\[(?:ACLARAR|CONTINUAR|LISTO)\]\s*$/,'').trimEnd():output;
+          if(!guided)reply.textContent=output;
         });
         const verdict=guided&&finish==='stop'?output.match(/\[(ACLARAR|CONTINUAR|LISTO)\]\s*$/)?.[1]:undefined;
-        if(saving&&(!guided||action==='skip'||verdict==='CONTINUAR'||verdict==='LISTO')){
+        const accepted=guided&&hasDetail&&verdict!=='ACLARAR';
+        const moveOn=!!guided&&(accepted||action==='skip'||attempts>=3);
+        if(guided){
+          (memory.attempts??={})[category.value]=attempts;
+          if(moveOn&&!accepted){next.state='skipped';next.value='';}
+        }
+        if(saving&&(!guided||moveOn)){
           memory.profile=memory.profile.filter(row=>row.category!==next.category).concat(next);
           results.replaceChildren();
         }
-        if(guided){memory.sufficient=action==='send'&&verdict==='LISTO'&&enough();automatic=memory.sufficient&&catalogReady;}
+        if(guided){memory.sufficient=enough();automatic=memory.sufficient&&catalogReady; const brief=output.replace(/\[(?:ACLARAR|CONTINUAR|LISTO)\]/g,'').trim().split(/(?<=[.!?])\s+/)[0]; const acknowledgement=brief&&!/[¿?]/.test(brief)&&brief.split(/\s+/).length<=24?brief:''; const question=memory.sufficient?'Ya tengo suficiente información para buscar tus carreras.':moveOn?(pendingTopic()?questions[pendingTopic()!]:'Aún faltan datos para recomendar carreras. Puedes reiniciar la entrevista o explorar todas las simulaciones.'):'¿Puedes contarme un ejemplo concreto sobre '+category.value.toLowerCase()+'?'; reply.textContent=[acknowledgement,question].filter(Boolean).join('\n\n');}
         store();message.value='';confirmFact.checked=false;
         const turn=el('li');turn.append(el('p',text),el('p',guided?reply.textContent??'':'Nova · '+reply.textContent));history.append(turn);
         if(guided){(memory.turns??=[]).push({answer:text,question:reply.textContent??''});store();}
         if(history.children.length>24)history.firstElementChild?.remove();
         reply.textContent='';
-        if(finish==='length'){status.textContent='Nova alcanzó el límite de respuesta.';return;}
+        if(finish==='length'&&!guided){status.textContent='Nova alcanzó el límite de respuesta.';return;}
       }
       status.textContent=guided?(memory.sufficient?'Perfil listo.':''):'Respuesta completa.';
     }catch(error){
@@ -206,7 +221,7 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
     if(active||!window.confirm('¿Borrar el perfil confirmado y empezar una entrevista nueva?'))return;
     const session=memory.interview;
     const scoped=memory.interviewScoped;
-    memory.profile=[];delete memory.sufficient;delete memory.turns;delete memory.interview;delete memory.interviewScoped;delete memory.touched;store();
+    memory.profile=[];delete memory.sufficient;delete memory.attempts;delete memory.turns;delete memory.interview;delete memory.interviewScoped;delete memory.touched;store();
     results.replaceChildren();history.replaceChildren();reply.textContent='';message.value='';confirmFact.checked=false;
     if(!session){status.textContent='Entrevista reiniciada.';update();return;}
     if(!scoped){status.textContent='Perfil local borrado. La sesión anterior caduca en ZEUS.';update();return;}
@@ -230,6 +245,11 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
     history.replaceChildren();
     for(const turn of memory.turns??[]){
       const item=el('li');item.append(el('p',turn.answer),el('p',guided?turn.question:'Nova · '+turn.question));history.append(item);
+    }
+    if(guided&&memory.turns?.length&&!memory.attempts&&pendingTopic()){
+      const item=el('li');
+      item.append(el('p',''),el('p',questions[pendingTopic()!]));
+      history.append(item);
     }
   }
   message.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();void run('send');}});
@@ -255,7 +275,7 @@ export function mountZeus(page:HTMLElement,localMemory:ZeusMemory,launch:(id:str
     const footer=el('div','','nova-chat-footer');
     footer.append(status,connection,retry,releaseSession,recommend,composer);
     panel.append(header,thread,search,footer);
-    restoreHistory();
+    memory.sufficient=enough();restoreHistory();
     const observer=new MutationObserver(()=>{thread.scrollTop=thread.scrollHeight;});
     observer.observe(thread,{childList:true,subtree:true,characterData:true});
     lifecycle.signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
